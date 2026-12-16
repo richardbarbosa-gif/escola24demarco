@@ -1,0 +1,89 @@
+{
+  "name": "24 de março - Pausar Acompanhamento",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "phone"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "c741ebf0-8a97-45f9-b3cf-4f6ec7e07aa8",
+      "name": "Executado"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "leads",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "phone",
+              "condition": "eq",
+              "keyValue": "={{ $json.phone }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "followup_pausado",
+              "fieldValue": "true"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        224,
+        0
+      ],
+      "id": "222f7fa4-b1f9-41b4-856a-7da9a2a17496",
+      "name": "Pausar Followup",
+      "credentials": {
+        "supabaseApi": {
+          "id": "rnTtdNnC9lAWRy4f",
+          "name": "Supabase - RAG"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Executado": {
+      "main": [
+        [
+          {
+            "node": "Pausar Followup",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "1aE1sEUeOSTiVMZH",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "7c93479e-c057-4549-aa06-607d09fdd21b",
+  "meta": {
+    "instanceId": "6ce26c63596f0cc4323563c529acfca0cccb0e57f6533d79a60a42c9ff862ae7"
+  },
+  "id": "ocYwfQRqZyd33XnD",
+  "tags": []
+}

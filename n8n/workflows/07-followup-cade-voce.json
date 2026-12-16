@@ -1,0 +1,217 @@
+{
+  "name": "24 de março - Follow-up Cadê Você",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        -176,
+        176
+      ],
+      "id": "ecaf2a61-3b50-4ae2-9fc0-b1799fa07462",
+      "name": "A Cada 5 Min"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "tableId": "leads",
+        "returnAll": true,
+        "filterType": "string",
+        "filterString": "=aguardando_resposta=eq.true&followup_stage=lt.2"
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        64,
+        176
+      ],
+      "id": "3c67e8d8-6461-4896-b4c4-102263691a34",
+      "name": "Buscar Pendentes",
+      "alwaysOutputData": true,
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "rnTtdNnC9lAWRy4f",
+          "name": "Supabase - RAG"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Follow-up v3: validacao de numero, stage gravado antes do envio,\n// janela maxima (nao cobra lead velho depois de queda) e teto por rodada (anti-rajada)\nconst AGORA = Date.now();\nconst MIN = 60 * 1000, HORA = 60 * MIN;\n\nconst OITO_MIN   = 8 * MIN;     // toque 1 a partir de 8 min de silencio\nconst DUAS_HORAS = 2 * HORA;    // toque 2 a partir de 2h de silencio\nconst LIMITE_T1  = 12 * HORA;   // depois disso \"ficou alguma duvida?\" soa estranho: pula pro toque 2\nconst LIMITE_T2  = 72 * HORA;   // depois disso nao cobra mais (lead fica quieto, sem gastar stage)\nconst MAX_POR_RODADA = 10;      // protege o numero de rajada apos queda; o resto sai em 5 min\n\nconst PHONE_VALIDO = /^55\\d{10,11}$/;   // 55 + DDD + numero (com ou sem 9)\n\n// TEXTOS APROVADOS PELO CLIENTE - conferir se batem com a versao vigente\nconst MSG_TOQUE_1 = () => 'Oi, ficou alguma dúvida?';\n\nconst MSG_TOQUE_2 = () => 'Oi! Sei que a correria aperta e nem sempre dá pra responder. Mas se o seu interesse continua de pé, me fala aqui que eu peço para a equipe deixar uma condição especial reservada no seu nome. Aí é só chegar na secretaria e se identificar que eles já vão estar te esperando. Bora mudar de vida?';\n\nconst candidatos = [];\n\nfor (const item of $input.all()) {\n  const l = item.json;\n  if (!l || !l.id || !l.phone) continue;\n\n  // BLINDAGEM: numero invalido (LID gravado como phone, fixo, lixo) nunca entra no lote\n  if (!PHONE_VALIDO.test(String(l.phone))) continue;\n\n  const tags = JSON.stringify(l.tags ?? '');\n  if (tags.includes('atendimento_humano')) continue;\n  if (l.visit_at) continue;\n  if (l.followup_pausado === true) continue;   // lead avisou que retorna: nao cobra\n  if (!l.ultima_resposta_ana) continue;\n\n  const t = new Date(l.ultima_resposta_ana).getTime();\n  if (isNaN(t)) continue;\n  const silencio = AGORA - t;\n  const stage = Number(l.followup_stage ?? 0);\n\n  if (stage === 0 && silencio >= OITO_MIN && silencio < LIMITE_T1) {\n    candidatos.push({ t, json: { lead_id: l.id, phone: l.phone, novo_stage: 1, mensagem: MSG_TOQUE_1() } });\n  } else if (stage === 0 && silencio >= LIMITE_T1 && silencio < LIMITE_T2) {\n    // so acontece se o follow-up ficou parado: manda direto o toque 2, que faz sentido dias depois\n    candidatos.push({ t, json: { lead_id: l.id, phone: l.phone, novo_stage: 2, mensagem: MSG_TOQUE_2() } });\n  } else if (stage === 1 && silencio >= DUAS_HORAS && silencio < LIMITE_T2) {\n    candidatos.push({ t, json: { lead_id: l.id, phone: l.phone, novo_stage: 2, mensagem: MSG_TOQUE_2() } });\n  }\n}\n\n// mais antigos primeiro, com teto por rodada\ncandidatos.sort((a, b) => a.t - b.t);\nreturn candidatos.slice(0, MAX_POR_RODADA).map(c => ({ json: c.json }));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        288,
+        176
+      ],
+      "id": "50ed7f97-cac4-454f-8536-79995a3b2791",
+      "name": "Selecionar Toques"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "leads",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "id",
+              "condition": "eq",
+              "keyValue": "={{ $json.lead_id }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "followup_stage",
+              "fieldValue": "={{ $json.novo_stage }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        512,
+        176
+      ],
+      "id": "af7f07ca-1d72-46a3-b014-81e3cd716d7b",
+      "name": "Atualizar Stage",
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "supabaseApi": {
+          "id": "rnTtdNnC9lAWRy4f",
+          "name": "Supabase - RAG"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "messages-api",
+        "instanceName": "Agente de IA - N8N - 24 de Março",
+        "remoteJid": "={{ $('Selecionar Toques').item.json.phone }}@s.whatsapp.net",
+        "messageText": "={{ $('Selecionar Toques').item.json.mensagem }}",
+        "options_message": {}
+      },
+      "type": "n8n-nodes-evolution-api.evolutionApi",
+      "typeVersion": 1,
+      "position": [
+        736,
+        176
+      ],
+      "id": "7f744104-ccea-480a-b6b9-f7cc21c59b59",
+      "name": "Enviar Toque",
+      "retryOnFail": true,
+      "maxTries": 2,
+      "waitBetweenTries": 5000,
+      "credentials": {
+        "evolutionApi": {
+          "id": "K80xymKkbC5eitC5",
+          "name": "Evolution account"
+        }
+      },
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "jsCode": "// Falha de envio do follow-up: estoura erro pra acionar o Monitor de Erros (Telegram).\n// O stage NAO volta atras de proposito: um envio que deu timeout pode ter chegado,\n// e reenviar geraria mensagem duplicada pro lead.\nconst falhas = $input.all().map((item, i) => {\n  let ref = {};\n  try { ref = $('Selecionar Toques').itemMatching(i).json; } catch (e) {}\n  const err = item.json.error ?? item.json;\n  const msg = (typeof err === 'string' ? err : (err.message ?? JSON.stringify(err))).slice(0, 300);\n  return `${ref.phone ?? '?'} (toque ${ref.novo_stage ?? '?'}): ${msg}`;\n});\nthrow new Error(`Follow-up NAO entregue para ${falhas.length} lead(s): ` + falhas.join(' | '));"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        960,
+        336
+      ],
+      "id": "46f27781-19c2-4ef7-806f-b74ca6b77007",
+      "name": "Alertar Falha Envio"
+    }
+  ],
+  "connections": {
+    "A Cada 5 Min": {
+      "main": [
+        [
+          {
+            "node": "Buscar Pendentes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Pendentes": {
+      "main": [
+        [
+          {
+            "node": "Selecionar Toques",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Selecionar Toques": {
+      "main": [
+        [
+          {
+            "node": "Atualizar Stage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Atualizar Stage": {
+      "main": [
+        [
+          {
+            "node": "Enviar Toque",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enviar Toque": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Alertar Falha Envio",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "1aE1sEUeOSTiVMZH",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "249c4950-25ac-4d19-899d-3af9c313375b",
+  "meta": {
+    "instanceId": "6ce26c63596f0cc4323563c529acfca0cccb0e57f6533d79a60a42c9ff862ae7"
+  },
+  "id": "Da3TcegKARKisAdC",
+  "tags": []
+}

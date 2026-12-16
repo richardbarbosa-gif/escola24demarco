@@ -1,0 +1,483 @@
+{
+  "name": "24 de março - Agenda Visitas",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "acao"
+            },
+            {
+              "name": "periodo"
+            },
+            {
+              "name": "inicio"
+            },
+            {
+              "name": "titulo"
+            },
+            {
+              "name": "descricao"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -2320,
+        160
+      ],
+      "id": "455fadcb-fbe9-4205-8891-bae845cbdc5e",
+      "name": "Início"
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "aa000000-0000-4000-a000-0000000000c1",
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "buscar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "buscar"
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "aa000000-0000-4000-a000-0000000000c2",
+                    "leftValue": "={{ $json.acao }}",
+                    "rightValue": "criar",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "criar"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.4,
+      "position": [
+        -2096,
+        160
+      ],
+      "id": "2a65f7b3-d2af-4906-a070-d3ee8d1dfcab",
+      "name": "Ação"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === Janela Da Busca ===\n// Define o intervalo que vamos consultar no Google Calendar.\nconst TZ = 'America/Sao_Paulo';\nconst HORIZONTE_DIAS = 3;   // hoje + 3 dias\n\nconst agora = $now.setZone(TZ);\n\nreturn [{\n  json: {\n    periodo: String($json.periodo ?? '').toLowerCase().trim(),\n    timeMin: agora.startOf('day').toISO(),\n    timeMax: agora.plus({ days: HORIZONTE_DIAS }).endOf('day').toISO(),\n    agora_iso: agora.toISO()\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1872,
+        -16
+      ],
+      "id": "72263891-cbf4-46ef-b8fe-61bc1e13159f",
+      "name": "Janela Da Busca"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "3e570f1d32bd70c715c045636dadcc97af783aefb25bc8cc2063b4613aee4445@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Agenda escola 24 de março"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $json.timeMin }}",
+        "timeMax": "={{ $json.timeMax }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        -1648,
+        64
+      ],
+      "id": "96280b20-a0f4-4817-b9d0-2484dc056582",
+      "name": "Buscar Ocupados",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "fsBjwapJl9lY1exa",
+          "name": "Google Calendar - escola"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === Montar Horários ===\n// Gera a grade de funcionamento, remove o que ja esta ocupado e o que ja passou.\n// ESTA e a unica fonte de horario valido do sistema.\nconst TZ = 'America/Sao_Paulo';\nconst PASSO_MIN   = 30;    // duracao de cada visita\nconst LEAD_MIN    = 60;    // antecedencia minima para oferecer um horario\nconst MAX_OPCOES  = 8;     // teto de opcoes devolvidas\nconst ESPACO_MIN  = 90;    // distancia minima entre duas opcoes do mesmo dia\nconst POR_DIA_MAX = 3;     // no maximo 3 opcoes por dia, pra variar os dias\n\n// Grade: 1=segunda ... 7=domingo. [primeiro inicio, ultimo inicio]\nconst GRADE = {\n  1: ['08:00', '19:30'],\n  2: ['08:00', '19:30'],\n  3: ['08:00', '19:30'],\n  4: ['08:00', '19:30'],\n  5: ['08:00', '19:30'],\n  6: ['08:30', '11:30'],\n  7: null                  // domingo fechado\n};\n\nconst ctx    = $('Janela Da Busca').first().json;\nconst agora  = DateTime.fromISO(ctx.agora_iso).setZone(TZ);\nconst limite = agora.plus({ minutes: LEAD_MIN });\nconst timeMin = DateTime.fromISO(ctx.timeMin).setZone(TZ);\nconst timeMax = DateTime.fromISO(ctx.timeMax).setZone(TZ);\n\n// --- periodo pedido (opcional) ---\nconst p = String(ctx.periodo ?? '').toLowerCase();\nlet faixa = null;\nif (/(manh|matut)/.test(p))      faixa = [0, 12];\nelse if (/(tarde|vesper)/.test(p)) faixa = [12, 18];\nelse if (/(noite|notur)/.test(p))  faixa = [18, 24];\n\n// --- ocupados vindos do Google Calendar ---\nconst ocupados = [];\nfor (const it of $input.all()) {\n  const e = it.json ?? {};\n  if (!e.start) continue;\n  if (e.status === 'cancelled') continue;\n  if (e.start.dateTime && e.end?.dateTime) {\n    ocupados.push([\n      DateTime.fromISO(e.start.dateTime).setZone(TZ),\n      DateTime.fromISO(e.end.dateTime).setZone(TZ)\n    ]);\n  } else if (e.start.date) {  // evento de dia inteiro bloqueia o dia todo\n    const d = DateTime.fromISO(e.start.date, { zone: TZ });\n    ocupados.push([d.startOf('day'), d.endOf('day')]);\n  }\n}\n\nconst conflita = (ini, fim) =>\n  ocupados.some(([oi, of_]) => ini < of_ && fim > oi);\n\n// --- gera a grade, espalhando as opcoes ---\nconst horarios = [];\nlet dia = timeMin.startOf('day');\n\nwhile (dia <= timeMax && horarios.length < MAX_OPCOES) {\n  const regra = GRADE[dia.weekday];\n  if (regra) {\n    const [hIni, mIni] = regra[0].split(':').map(Number);\n    const [hFim, mFim] = regra[1].split(':').map(Number);\n    let slot = dia.set({ hour: hIni, minute: mIni, second: 0, millisecond: 0 });\n    const ultimo = dia.set({ hour: hFim, minute: mFim, second: 0, millisecond: 0 });\n\n    let noDia = 0;\n    let ultimoAceito = null;\n\n    while (slot <= ultimo && noDia < POR_DIA_MAX && horarios.length < MAX_OPCOES) {\n      const fim = slot.plus({ minutes: PASSO_MIN });\n      const dentroDaFaixa = !faixa || (slot.hour >= faixa[0] && slot.hour < faixa[1]);\n      const espacado = !ultimoAceito || slot.diff(ultimoAceito, 'minutes').minutes >= ESPACO_MIN;\n      if (slot >= limite && dentroDaFaixa && espacado && !conflita(slot, fim)) {\n        horarios.push({\n          inicio: slot.toISO(),\n          fim: fim.toISO(),\n          rotulo: slot.setLocale('pt-BR').toFormat(\"cccc, dd/LL 'às' HH:mm\")\n        });\n        ultimoAceito = slot;\n        noDia++;\n      }\n      slot = slot.plus({ minutes: PASSO_MIN });\n    }\n  }\n  dia = dia.plus({ days: 1 });\n}\n\nif (horarios.length === 0) {\n  return [{\n    json: {\n      ok: true,\n      total: 0,\n      horarios: [],\n      instrucao: 'Nenhum horario disponivel no periodo pedido dentro dos proximos dias. '\n               + 'Chame esta ferramenta de novo SEM o parametro periodo para ver as opcoes mais proximas. '\n               + 'Nunca invente um horario.'\n    }\n  }];\n}\n\nreturn [{\n  json: {\n    ok: true,\n    total: horarios.length,\n    horarios,\n    instrucao: 'Ofereca ao lead APENAS 2 destes horarios, os dois primeiros que fizerem sentido. '\n             + 'Nunca ofereca um horario que nao esteja nesta lista. '\n             + 'Para agendar, use CriarVisita com o campo inicio exatamente igual ao valor \"inicio\" da opcao escolhida.'\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1424,
+        -16
+      ],
+      "id": "7391e475-0244-40f2-99c0-39647c26c817",
+      "name": "Montar Horários"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === Validar Visita ===\n// Guard determinístico: recusa qualquer horario fora da grade de funcionamento.\nconst TZ = 'America/Sao_Paulo';\nconst PASSO_MIN = 30;\nconst HORIZONTE_DIAS_CRIAR = 30;\n\nconst GRADE = {\n  1: ['08:00', '19:30'],\n  2: ['08:00', '19:30'],\n  3: ['08:00', '19:30'],\n  4: ['08:00', '19:30'],\n  5: ['08:00', '19:30'],\n  6: ['08:30', '11:30'],\n  7: null\n};\nconst DIAS = { 1:'segunda-feira', 2:'terça-feira', 3:'quarta-feira', 4:'quinta-feira',\n               5:'sexta-feira', 6:'sábado', 7:'domingo' };\n\nconst recusa = (motivo) => [{ json: { valido: false, motivo } }];\n\nconst bruto = String($json.inicio ?? '').trim();\nif (!bruto) return recusa('O campo inicio nao foi enviado. Chame BuscarHorariosDisponiveis e use um dos horarios retornados.');\n\nconst ini = DateTime.fromISO(bruto, { setZone: true }).setZone(TZ);\nif (!ini.isValid) return recusa('Data invalida. Use o formato ISO exatamente como veio de BuscarHorariosDisponiveis.');\n\nconst agora = $now.setZone(TZ);\nif (ini <= agora) return recusa('Esse horario ja passou. Chame BuscarHorariosDisponiveis e ofereca duas opcoes novas.');\nif (ini > agora.plus({ days: HORIZONTE_DIAS_CRIAR }))\n  return recusa('Esse horario esta longe demais. Agende dentro dos proximos 30 dias.');\n\nconst regra = GRADE[ini.weekday];\nif (!regra)\n  return recusa(`A escola nao funciona ${DIAS[ini.weekday]}. Chame BuscarHorariosDisponiveis e ofereca duas opcoes validas.`);\n\nconst [hI, mI] = regra[0].split(':').map(Number);\nconst [hF, mF] = regra[1].split(':').map(Number);\nconst abre  = ini.set({ hour: hI, minute: mI, second: 0, millisecond: 0 });\nconst fecha = ini.set({ hour: hF, minute: mF, second: 0, millisecond: 0 });\n\nif (ini < abre || ini > fecha)\n  return recusa(`Fora do funcionamento: ${DIAS[ini.weekday]} as visitas vao das ${regra[0]} as ${regra[1]}. `\n              + 'Chame BuscarHorariosDisponiveis e ofereca duas opcoes validas.');\n\nif (![0, 30].includes(ini.minute) || ini.second !== 0)\n  return recusa('Horario fora da grade. As visitas comecam sempre em ponto ou meia hora.');\n\nreturn [{\n  json: {\n    valido: true,\n    inicio: ini.toISO(),\n    fim: ini.plus({ minutes: PASSO_MIN }).toISO(),\n    rotulo: ini.setLocale('pt-BR').toFormat(\"cccc, dd/LL 'às' HH:mm\"),\n    titulo: String($('Início').first().json.titulo ?? '').trim() || 'Visita agendada',\n    descricao: String($('Início').first().json.descricao ?? '').trim()\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -2048,
+        288
+      ],
+      "id": "dead526b-e65c-4139-8625-711c75bcd7bb",
+      "name": "Validar Visita"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "aa000000-0000-4000-a000-0000000000c3",
+              "leftValue": "={{ $json.valido }}",
+              "rightValue": "={{ true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -1648,
+        256
+      ],
+      "id": "eb51fab3-c3d5-47dc-aeef-4067a059d585",
+      "name": "Válido?"
+    },
+    {
+      "parameters": {
+        "operation": "getAll",
+        "calendar": {
+          "__rl": true,
+          "value": "3e570f1d32bd70c715c045636dadcc97af783aefb25bc8cc2063b4613aee4445@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Agenda escola 24 de março"
+        },
+        "returnAll": true,
+        "timeMin": "={{ $json.inicio }}",
+        "timeMax": "={{ $json.fim }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        -1424,
+        176
+      ],
+      "id": "711db793-95e1-494b-8381-65e930e0a50a",
+      "name": "Buscar Conflito",
+      "alwaysOutputData": true,
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "fsBjwapJl9lY1exa",
+          "name": "Google Calendar - escola"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === Checar Conflito ===\n// Impede duas visitas no mesmo horario (1 visita por slot).\nconst TZ = 'America/Sao_Paulo';\nconst v = $('Validar Visita').first().json;\nconst ini = DateTime.fromISO(v.inicio).setZone(TZ);\nconst fim = DateTime.fromISO(v.fim).setZone(TZ);\n\nlet ocupado = false;\nfor (const it of $input.all()) {\n  const e = it.json ?? {};\n  if (!e.start || e.status === 'cancelled') continue;\n  let oi, of_;\n  if (e.start.dateTime && e.end?.dateTime) {\n    oi = DateTime.fromISO(e.start.dateTime).setZone(TZ);\n    of_ = DateTime.fromISO(e.end.dateTime).setZone(TZ);\n  } else if (e.start.date) {\n    const d = DateTime.fromISO(e.start.date, { zone: TZ });\n    oi = d.startOf('day'); of_ = d.endOf('day');\n  } else continue;\n  if (ini < of_ && fim > oi) { ocupado = true; break; }\n}\n\nif (ocupado) {\n  return [{ json: { livre: false, motivo: 'Esse horario acabou de ser ocupado. '\n    + 'Chame BuscarHorariosDisponiveis e ofereca duas opcoes novas ao lead.' } }];\n}\n\nreturn [{ json: { livre: true, ...v } }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -1200,
+        176
+      ],
+      "id": "dfc68c9f-5a44-4feb-9e4b-5da050a93e24",
+      "name": "Checar Conflito"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "aa000000-0000-4000-a000-0000000000c4",
+              "leftValue": "={{ $json.livre }}",
+              "rightValue": "={{ true }}",
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        -976,
+        176
+      ],
+      "id": "6b660649-4303-44e2-93b4-4911232b3810",
+      "name": "Livre?"
+    },
+    {
+      "parameters": {
+        "calendar": {
+          "__rl": true,
+          "value": "3e570f1d32bd70c715c045636dadcc97af783aefb25bc8cc2063b4613aee4445@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Agenda escola 24 de março"
+        },
+        "start": "={{ $('Validar Visita').first().json.inicio }}",
+        "end": "={{ $('Validar Visita').first().json.fim }}",
+        "additionalFields": {
+          "description": "={{ $('Validar Visita').first().json.descricao }}",
+          "summary": "={{ $('Validar Visita').first().json.titulo }}"
+        }
+      },
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        -752,
+        128
+      ],
+      "id": "f5c937b4-5aed-452c-a714-6b0a3a4006cb",
+      "name": "Criar Evento",
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "fsBjwapJl9lY1exa",
+          "name": "Google Calendar - escola"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// === Resposta OK ===\nconst v = $('Validar Visita').first().json;\nconst ev = $json ?? {};\nreturn [{\n  json: {\n    ok: true,\n    agendado: true,\n    event_id: ev.id ?? null,\n    inicio: v.inicio,\n    rotulo: v.rotulo,\n    instrucao: 'Visita criada com sucesso. Agora chame MarcarVisita passando data_visita = '\n             + v.inicio + '. Depois envie o resumo do agendamento ao lead.'\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -528,
+        128
+      ],
+      "id": "8412e110-e1a9-4d6d-9e67-7ac823b3025e",
+      "name": "Resposta OK"
+    },
+    {
+      "parameters": {
+        "jsCode": "// === Resposta Erro ===\nconst motivo = $json.motivo ?? 'Nao foi possivel agendar.';\nreturn [{\n  json: {\n    ok: false,\n    agendado: false,\n    erro: motivo,\n    instrucao: 'NAO diga ao lead que a visita foi agendada. ' + motivo\n  }\n}];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        -752,
+        352
+      ],
+      "id": "3b9280a5-a710-4f8b-9bc2-ae511dbaaa8c",
+      "name": "Resposta Erro"
+    }
+  ],
+  "connections": {
+    "Início": {
+      "main": [
+        [
+          {
+            "node": "Ação",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ação": {
+      "main": [
+        [
+          {
+            "node": "Janela Da Busca",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Validar Visita",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Janela Da Busca": {
+      "main": [
+        [
+          {
+            "node": "Buscar Ocupados",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Ocupados": {
+      "main": [
+        [
+          {
+            "node": "Montar Horários",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar Visita": {
+      "main": [
+        [
+          {
+            "node": "Válido?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Válido?": {
+      "main": [
+        [
+          {
+            "node": "Buscar Conflito",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta Erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Buscar Conflito": {
+      "main": [
+        [
+          {
+            "node": "Checar Conflito",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Checar Conflito": {
+      "main": [
+        [
+          {
+            "node": "Livre?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Livre?": {
+      "main": [
+        [
+          {
+            "node": "Criar Evento",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta Erro",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Criar Evento": {
+      "main": [
+        [
+          {
+            "node": "Resposta OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "1aE1sEUeOSTiVMZH",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "922d4f64-9790-473d-9518-9162c38cbfd4",
+  "meta": {
+    "instanceId": "6ce26c63596f0cc4323563c529acfca0cccb0e57f6533d79a60a42c9ff862ae7"
+  },
+  "id": "jQjUviMKsLyt8hKz",
+  "tags": []
+}

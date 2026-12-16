@@ -1,0 +1,96 @@
+{
+  "name": "24 de março - MarcarVisita",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "phone"
+            },
+            {
+              "name": "data_visita"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        -320,
+        -64
+      ],
+      "id": "60803cf9-c6ed-457a-aaf1-d29dc91888f0",
+      "name": "Executado"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "leads",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "phone",
+              "condition": "eq",
+              "keyValue": "={{ $json.phone }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "visit_at",
+              "fieldValue": "={{ $json.data_visita }}"
+            },
+            {
+              "fieldId": "status",
+              "fieldValue": "visita_agendada"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        -96,
+        -64
+      ],
+      "id": "2e7d3297-787c-4a70-afe0-fb4b57bd0280",
+      "name": "Gravar Visita no Lead",
+      "credentials": {
+        "supabaseApi": {
+          "id": "rnTtdNnC9lAWRy4f",
+          "name": "Supabase - RAG"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Executado": {
+      "main": [
+        [
+          {
+            "node": "Gravar Visita no Lead",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "1aE1sEUeOSTiVMZH",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "2b04ba3c-0738-48a0-a0e5-4f2451d1a5ab",
+  "meta": {
+    "instanceId": "6ce26c63596f0cc4323563c529acfca0cccb0e57f6533d79a60a42c9ff862ae7"
+  },
+  "id": "8S4cPQf5LXAN2cEI",
+  "tags": []
+}

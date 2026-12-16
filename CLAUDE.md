@@ -1,0 +1,119 @@
+# CLAUDE.md: Agente de IA do Colégio 24 de Março
+
+Contexto permanente do projeto. Leia inteiro antes de mexer em qualquer coisa.
+
+## 1. O que é
+
+Agente de pré-atendimento no WhatsApp do **Colégio 24 de Março**, escola técnica da área da saúde em Santo Amaro, São Paulo. A persona é a **"Ana Beatriz"**, consultora comercial. Ela recebe os leads (a maioria vem de anúncio Meta, *click-to-WhatsApp*), qualifica, apresenta o valor (o argumento central é a **empregabilidade**) e **agenda a visita presencial** no Google Calendar da escola. Ela também remarca e cancela visitas, transcreve áudio, escala para um humano e faz follow-up automático.
+
+O agente não fecha matrícula e não passa valores. Isso acontece na visita.
+
+O agente está em produção há meses, nos workflows da nuvem n8n. **Este repositório é backup e documentação. A fonte da verdade é o n8n.**
+
+## 2. Regras de ouro (do dono do projeto)
+
+1. **Não alterar lógica do n8n sem avisar e ter aprovação explícita.** O fluxo funciona. Mudança nova é proposta antes, nunca aplicada direto.
+2. **O cliente é extremamente sensível a custo.** Supabase no plano gratuito (por isso existe o *Keep Alive*), Evolution API não oficial (sem WhatsApp Cloud API paga) e VPS Hostinger. Não propor "migra pra X pago" como solução padrão.
+3. **Correção mínima e cirúrgica.** Primeiro achar a causa raiz com evidência (log, execução). Depois mexer no menor ponto possível.
+4. **Este repositório é PÚBLICO.** Nunca commitar `pinData`, apikey, telefone de lead, path de webhook ou do MCP, nem token. Rode o sanitizador (seção 8) antes de subir um export novo.
+
+## 3. Arquitetura
+
+```
+Lead (WhatsApp) ──► Evolution API v2.3.8 (Hostinger VPS, Docker Manager)
+                         │  webhook messages.upsert
+                         ▼
+                n8n (n8n.escola24demarco.tech)
+                 ├─ 01 Atendente Oficial  (fluxo principal)
+                 │    ├─ Redis: buffer anti-rajada (10 s)
+                 │    ├─ Postgres: memória do chat (n8n_chat_histories, janela 10)
+                 │    ├─ Supabase: tabela leads + vector store "documents" (RAG)
+                 │    ├─ OpenRouter: anthropic/claude-sonnet-5.5 (agente)
+                 │    │              anthropic/claude-sonnet-4.6 (reparo de resposta)
+                 │    ├─ Gemini 2.5 Flash: transcrição de áudio
+                 │    └─ Gemini Embeddings: busca na base de conhecimento
+                 ├─ 02 MCP Tools ──► 03 Agenda Visitas ──► Google Calendar
+                 └─ 07 Follow-up (cron 5 min) ──► Evolution
+```
+
+- **Instância Evolution:** `Agente de IA - N8N - 24 de Março` (o nome é usado literalmente nos nós Evolution do n8n; se mudar, quebra).
+- **Compose da Evolution:** `evolution/docker-compose.yml`. É colado no Docker Manager da Hostinger. As variáveis `${API_KEY}`, `${POSTGRES_PASSWORD}`, `${COMPOSE_PROJECT_NAME}` e `${TRAEFIK_HOST}` ficam no painel e não vão no arquivo.
+- **Erros:** todos os workflows apontam para o *Monitor de Erros*, que alerta no Telegram.
+
+## 4. Workflows (`n8n/workflows/`)
+
+| Arquivo | Nome no n8n | O que faz |
+|---|---|---|
+| `01-atendente-oficial.json` | Atendente Oficial | Webhook da Evolution → normaliza → filtra → cria/atualiza lead → texto ou áudio → buffer Redis → AI Agent → sanitiza → quebra em até 3 mensagens → "digitando" → envia → marca `aguardando_resposta`. |
+| `02-mcp-tools.json` | MCP Tools | Servidor MCP com as tools `BuscarHorariosDisponiveis`, `CriarVisita` e `Deletar Evento`. É consumido pelo nó *Gerenciar Agendamento* do agente. |
+| `03-agenda-visitas.json` | Agenda Visitas | Única fonte de horário válido. Monta a grade (seg a sex 08:00–19:30, sáb 08:30–11:30, dom fechado), slot de 30 min, antecedência de 60 min, horizonte de 3 dias para busca e 30 dias para criar. Valida conflito e cria o evento. |
+| `04-marcar-visita.json` | MarcarVisita | Grava `visit_at` e `status=visita_agendada` no lead. |
+| `05-pausar-acompanhamento.json` | Pausar Acompanhamento | `followup_pausado=true` quando o lead diz que vai pensar. |
+| `06-atendimento-humano.json` | Atendimento Humano | Põe a tag `atendimento_humano` (o agente para de responder) e avisa a equipe no WhatsApp. |
+| `07-followup-cade-voce.json` | Follow-up Cadê Você | A cada 5 min: toque 1 com 8 min de silêncio, toque 2 com 2 h. Não cobra depois de 72 h, no máximo 10 por rodada e só para telefones `^55\d{10,11}$`. |
+| `08-rag-base-conhecimento.json` | Agente de IA - RAG | Pasta do Google Drive → divide por `# ` → embeddings Gemini → Supabase `documents`. Atualizar o arquivo no Drive reindexa a base. |
+| `09-monitor-de-erros.json` | Monitor de Erros | Error Trigger → Telegram. |
+| `10-keep-alive-supabase.json` | Keep Alive Supabase | Insere uma linha em `heartbeat` todo dia às 03 h, para o Supabase free não pausar. |
+
+### Detalhes do Atendente Oficial que costumam importar
+
+- **Normalização (nó `Dados`):** `phone` vem de `remoteJidAlt` quando o `remoteJid` é `@lid`. `wpp_id` mantém o JID original e é usado no envio.
+- **Filtro:** `from_me=false`, fora da blocklist, JID `@s.whatsapp.net` ou `@lid`, `messageType` em `conversation | extendedTextMessage | audioMessage`.
+- **Mensagens enviadas pelo número da escola** (`fromMe=true`) entram na memória como fala da IA. Isso permite que o humano assuma a conversa sem a IA perder o contexto.
+- **`reset123`** enviado pelo lead apaga a memória daquela sessão (uso de teste).
+- **Anti-rajada:** empilha em `"{phone}_buffer"` no Redis, espera 10 s e só responde se a última mensagem não mudou.
+- **Sanitização da saída:** remove tags de raciocínio e markdown. Se não sobra nada utilizável, cai no ramo *Reparar Resposta*. Se ainda assim falhar, envia a frase de fallback.
+
+### Supabase: tabela `leads` (campos usados pelos fluxos)
+
+`id, phone, name, status, message_count, last_interaction, created_at, tags[], aguardando_resposta, ultima_resposta_ana, followup_stage, followup_pausado, visit_at`.
+Outras tabelas: `documents` (vector store, função `match_documents`), `heartbeat`. A memória do chat fica em `n8n_chat_histories` (credencial Postgres).
+
+## 5. Histórico de incidentes
+
+### Dezembro de 2026: agente "travando", respostas atrasadas por horas ou dias, leads de tráfego pago sem resposta
+
+**Causa raiz (comprovada no log):** bug da Evolution **v2.3.7**. O WhatsApp passou a enviar stanzas `<status>` (status dos contatos) que o Baileys não confirmava. O servidor do WhatsApp derrubava o socket a cada **~50 minutos, cravados**:
+
+```
+02:35:31  "stream errored out"  reasonNode: ack class="status"
+03:25:31  idem  →  reconecta  →  CONNECTED TO WHATSAPP
+04:15:32  idem
+05:05:32  idem ... (o padrão se repete o dia inteiro)
+```
+
+Efeito descrito no release oficial: a instância continua *open*, **consegue enviar, mas para de receber ou recebe horas depois**. A cada queda as sessões Signal eram recriadas (`Closing session: SessionEntry`), o que explica as mensagens "quebradas" ou com "Aguardando mensagem" do lado do lead. O lead de anúncio sofre mais porque é contato novo, sem sessão Signal estabelecida.
+
+**Correção:** upgrade para **`evoapicloud/evolution-api:v2.3.8`** (release *Latest* de 23/11/2026, "Baileys Status Stanzas"). É só patch: **sem migração de banco e sem variável nova**.
+
+**Também removido:** `CONFIG_SESSION_PHONE_VERSION`. A variável foi descontinuada na v2.3.1 e é ignorada. O próprio log mostra a versão real sendo buscada ao vivo (`Baileys version: 2.3000.10576xxxxx`), diferente da fixada no compose (`2.3000.1030415680`). Mantê-la só dava a falsa impressão de que a versão estava travada.
+
+**Não foi para a v2.4.0:** ainda é *release candidate* (rc2), fora do `main`, e exige **ativação de licença**. Sem a licença, todos os endpoints respondem `503 LICENSE_REQUIRED`. Não usar em produção sem avaliar.
+
+### Procedimento de upgrade da Evolution (Hostinger Docker Manager)
+
+1. Docker Manager → projeto da Evolution → editar o compose → colar `evolution/docker-compose.yml` → redeploy. Os volumes `postgres_data`, `redis_data` e `evolution_instances` são preservados.
+2. Conferir no log: `v2.3.8` no cabeçalho das linhas e **ausência** de `stream errored out ... class="status"` depois de 1 h ou mais.
+3. Se a instância estiver em LOGOUT (foi o caso em 07/12/2026, desconectada de propósito), gerar o QR e escanear.
+4. Conferir na instância: webhook apontando para o n8n, evento `MESSAGES_UPSERT` e **"Webhook Base64" ligado** (o fluxo de áudio depende disso).
+5. Teste com um número fora da blocklist: texto, áudio e uma resposta citando mensagem (veja a pendência 6.1).
+6. Só então republicar os workflows do n8n.
+
+## 6. Pendências conhecidas (propostas, NÃO aplicadas)
+
+1. **`extendedTextMessage` é descartada sem aviso.** O Filtro aceita esse tipo, mas o switch *Tipo Mensagem* só tem saída para `conversation` e `audioMessage`. Além disso, o texto desse tipo fica em `message.extendedTextMessage.text`, e não em `message.conversation`. Com isso, respostas citando mensagem, textos com link e alguns clientes (WhatsApp Web/Desktop) nunca recebem resposta. A correção mínima, se aprovada: no `Dados`, `message = conversation ?? extendedTextMessage.text`; no switch, regra `extendedTextMessage` → *Mensagem de texto*.
+2. **O MCP Trigger e o Webhook não têm autenticação.** Quem tiver a URL pode criar ou apagar eventos na agenda, ou injetar mensagens falsas (que gastam OpenRouter e enviam WhatsApp pelo número da escola). Correção sem custo: Bearer auth no MCP Trigger (e no *Gerenciar Agendamento*) e header de auth no Webhook.
+3. **O repositório é público.** O ideal é deixá-lo privado. Enquanto for público, só sobe export sanitizado.
+4. Na descrição da tool `MarcarVisita` está escrito "ferramenta CriarEventos", mas o nome real é `CriarVisita`. O prompt do agente já usa o nome certo, então o impacto é baixo.
+5. `redis:latest` no compose pode pular de versão major num redeploy. Fixar a versão em uma futura manutenção.
+
+## 7. Credenciais (somente referências, os valores ficam no n8n e na Hostinger)
+
+Evolution API, Supabase, Postgres (memória), Redis, OpenRouter, Google Gemini (PaLM), Google Calendar, Google Drive, Telegram.
+
+## 8. Como atualizar este backup
+
+1. No n8n: exportar os workflows (Download JSON).
+2. Sanitizar: remover `pinData` e trocar telefones `55…` por `55XXXXXXXXXXX`. Trocar o path do webhook do Atendente por `REDACTED-WEBHOOK-PATH`, o path do MCP Trigger por `REDACTED-MCP-PATH` e o chatId do Telegram por `REDACTED-TELEGRAM-CHAT-ID`.
+3. Antes do commit: `grep -rE "apikey|55[0-9]{10,11}" n8n/` não pode encontrar nada sensível.
+4. **Para reimportar**, os placeholders `REDACTED-*` precisam ser trocados pelos valores reais. Os paths reais ficam nos workflows publicados no n8n e no webhook configurado na instância Evolution.

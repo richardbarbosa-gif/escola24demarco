@@ -1,0 +1,131 @@
+{
+  "name": "24 de março - Atendimento Humano",
+  "nodes": [
+    {
+      "parameters": {
+        "workflowInputs": {
+          "values": [
+            {
+              "name": "motivo"
+            },
+            {
+              "name": "contexto"
+            },
+            {
+              "name": "phone"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflowTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        6816,
+        960
+      ],
+      "id": "91360f2e-ed75-4b1a-963c-6805425bfd2c",
+      "name": "Executado"
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "tableId": "leads",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "phone",
+              "condition": "eq",
+              "keyValue": "={{ $json.phone }}"
+            }
+          ]
+        },
+        "fieldsUi": {
+          "fieldValues": [
+            {
+              "fieldId": "tags",
+              "fieldValue": "={{ [\"atendimento_humano\"] }}"
+            }
+          ]
+        }
+      },
+      "type": "n8n-nodes-base.supabase",
+      "typeVersion": 1,
+      "position": [
+        7040,
+        960
+      ],
+      "id": "e1e59792-f4c2-492d-95c6-632367f40e24",
+      "name": "Adicionar TGS",
+      "alwaysOutputData": false,
+      "credentials": {
+        "supabaseApi": {
+          "id": "rnTtdNnC9lAWRy4f",
+          "name": "Supabase - RAG"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "messages-api",
+        "instanceName": "Agente de IA - N8N - 24 de Março",
+        "remoteJid": "55XXXXXXXXXXX@s.whatsapp.net",
+        "messageText": "=*Atendimento Humano Solicitado*\nTelefone:{{ $('Executado').item.json.phone }}\n----\nMotivo: {{ $('Executado').item.json.motivo }}\n----\nContexto:\n{{ $('Executado').item.json.contexto }}\n\n",
+        "options_message": {}
+      },
+      "type": "n8n-nodes-evolution-api.evolutionApi",
+      "typeVersion": 1,
+      "position": [
+        7264,
+        960
+      ],
+      "id": "1c07c226-8094-44ed-8c55-f0822f515512",
+      "name": "Avisar Humano",
+      "credentials": {
+        "evolutionApi": {
+          "id": "K80xymKkbC5eitC5",
+          "name": "Evolution account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Executado": {
+      "main": [
+        [
+          {
+            "node": "Adicionar TGS",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Adicionar TGS": {
+      "main": [
+        [
+          {
+            "node": "Avisar Humano",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "errorWorkflow": "1aE1sEUeOSTiVMZH",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": false
+  },
+  "versionId": "2c5250a0-c424-477f-aeb2-615c311c88f4",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6ce26c63596f0cc4323563c529acfca0cccb0e57f6533d79a60a42c9ff862ae7"
+  },
+  "id": "tntIZ9bxNDiPQK9O",
+  "tags": []
+}

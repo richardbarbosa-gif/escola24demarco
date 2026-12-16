@@ -1,0 +1,63 @@
+{
+  "name": "24 de março - Monitor de Erros",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        -256,
+        -160
+      ],
+      "id": "6813315d-6d46-47c8-9117-76ffe8c24dba",
+      "name": "Erro Detectado"
+    },
+    {
+      "parameters": {
+        "chatId": "REDACTED-TELEGRAM-CHAT-ID",
+        "text": "=🚨 FALHA NO AGENTE - 24 de Março  Workflow: {{ $json.workflow.name }} Nó com erro: {{ $json.execution.error.node.name ?? $json.execution.lastNodeExecuted ?? 'desconhecido' }}  Erro: {{ $json.execution.error.message ?? 'sem mensagem' }}  Execução: {{ $json.execution.url ?? $json.execution.id }}  Horário: {{ $now.setZone('America/Sao_Paulo').toFormat('dd/MM/yyyy HH:mm') }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        -48,
+        -160
+      ],
+      "id": "8aebb753-0700-4bdd-afbe-33982e3000c4",
+      "name": "Send a text message",
+      "webhookId": "3d08fc43-32dc-4960-aec8-dee89f5b5781",
+      "credentials": {
+        "telegramApi": {
+          "id": "sGwdHCLFZI9jhBrf",
+          "name": "Telegram monitor"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Erro Detectado": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "63548f9b-58b2-4e4a-a9af-110ab23e64fc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "6ce26c63596f0cc4323563c529acfca0cccb0e57f6533d79a60a42c9ff862ae7"
+  },
+  "id": "1aE1sEUeOSTiVMZH",
+  "tags": []
+}
