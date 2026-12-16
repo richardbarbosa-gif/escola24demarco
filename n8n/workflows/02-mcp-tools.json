@@ -3,6 +3,7 @@
   "nodes": [
     {
       "parameters": {
+        "authentication": "bearerAuth",
         "path": "REDACTED-MCP-PATH"
       },
       "type": "@n8n/n8n-nodes-langchain.mcpTrigger",
@@ -13,7 +14,13 @@
       ],
       "id": "8dede953-277c-4be4-8fd2-4d941480dac9",
       "name": "MCP - Gerenciar Agendamento",
-      "webhookId": "REDACTED-MCP-PATH"
+      "webhookId": "REDACTED-MCP-PATH",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "Rks6TH61Ehr4Yhdf",
+          "name": "MCP Agenda 24 de Março"
+        }
+      }
     },
     {
       "parameters": {
@@ -243,7 +250,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "availableInMCP": false
   },
-  "versionId": "49da55ee-ef4f-4f78-8554-30a0934e63a1",
+  "versionId": "53ce2aeb-7926-4b3d-94f7-c68cb13077f5",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "6ce26c63596f0cc4323563c529acfca0cccb0e57f6533d79a60a42c9ff862ae7"

@@ -45,7 +45,7 @@ Lead (WhatsApp) ──► Evolution API v2.3.8 (Hostinger VPS, Docker Manager)
 | Arquivo | Nome no n8n | O que faz |
 |---|---|---|
 | `01-atendente-oficial.json` | Atendente Oficial | Webhook da Evolution → normaliza → filtra → cria/atualiza lead → texto ou áudio → buffer Redis → AI Agent → sanitiza → quebra em até 3 mensagens → "digitando" → envia → marca `aguardando_resposta`. |
-| `02-mcp-tools.json` | MCP Tools | Servidor MCP com as tools `BuscarHorariosDisponiveis`, `CriarVisita` e `Deletar Evento`. É consumido pelo nó *Gerenciar Agendamento* do agente. |
+| `02-mcp-tools.json` | MCP Tools | Servidor MCP (protegido por Bearer Auth) com as tools `BuscarHorariosDisponiveis`, `CriarVisita` e `Deletar Evento`. É consumido pelo nó *Gerenciar Agendamento* do agente, que usa a mesma credencial. |
 | `03-agenda-visitas.json` | Agenda Visitas | Única fonte de horário válido. Monta a grade (seg a sex 08:00–19:30, sáb 08:30–11:30, dom fechado), slot de 30 min, antecedência de 60 min, horizonte de 3 dias para busca e 30 dias para criar. Valida conflito e cria o evento. |
 | `04-marcar-visita.json` | MarcarVisita | Grava `visit_at` e `status=visita_agendada` no lead. |
 | `05-pausar-acompanhamento.json` | Pausar Acompanhamento | `followup_pausado=true` quando o lead diz que vai pensar. |
@@ -100,17 +100,18 @@ Efeito descrito no release oficial: a instância continua *open*, **consegue env
 5. Teste com um número fora da blocklist: texto, áudio e uma resposta citando mensagem (veja a pendência 6.1).
 6. Só então republicar os workflows do n8n.
 
-## 6. Pendências conhecidas (propostas, NÃO aplicadas)
+## 6. Pendências conhecidas (itens riscados já foram aplicados)
 
 1. ~~`extendedTextMessage` descartada sem aviso.~~ **APLICADO em dez/2026, com aprovação.** No `Dados`, `message = conversation ?? extendedTextMessage?.text ?? ''`. No switch *Tipo Mensagem*, regra 3 (`extendedTextMessage`) → saída 2 → *Mensagem de texto*. Antes disso, respostas citando mensagem, textos com link e parte das mensagens do WhatsApp Web ficavam sem resposta.
-2. **O MCP Trigger e o Webhook não têm autenticação.** Quem tiver a URL pode criar ou apagar eventos na agenda, ou injetar mensagens falsas (que gastam OpenRouter e enviam WhatsApp pelo número da escola). Correção sem custo: Bearer auth no MCP Trigger (e no *Gerenciar Agendamento*) e header de auth no Webhook.
+2. ~~MCP sem autenticação.~~ **APLICADO em dez/2026:** Bearer Auth no *MCP - Gerenciar Agendamento* (MCP Tools) e no *Gerenciar Agendamento* (Atendente Oficial), os dois com a credencial `MCP Agenda 24 de Março` (tipo Bearer Auth). O path não mudou. Teste: abrir a URL de produção no navegador retorna *"Authorization data is wrong!"*, que é o esperado. Se trocar o token, trocar na credencial, que vale para os dois lados.
+   **Ainda pendente: Webhook do Atendente sem autenticação.** Quem tiver a URL pode injetar mensagens falsas (gasta OpenRouter e envia WhatsApp pelo número da escola). Fazer junto com a reconexão da Evolution: Header Auth no Webhook e o mesmo header configurado no webhook da instância.
 3. **O repositório é público.** O ideal é deixá-lo privado. Enquanto for público, só sobe export sanitizado.
 4. Na descrição da tool `MarcarVisita` está escrito "ferramenta CriarEventos", mas o nome real é `CriarVisita`. O prompt do agente já usa o nome certo, então o impacto é baixo.
 5. `redis:latest` no compose pode pular de versão major num redeploy. Fixar a versão em uma futura manutenção.
 
 ## 7. Credenciais (somente referências, os valores ficam no n8n e na Hostinger)
 
-Evolution API, Supabase, Postgres (memória), Redis, OpenRouter, Google Gemini (PaLM), Google Calendar, Google Drive, Telegram.
+Evolution API, Supabase, Postgres (memória), Redis, OpenRouter, Google Gemini (PaLM), Google Calendar, Google Drive, Telegram, Bearer Auth `MCP Agenda 24 de Março` (token do MCP).
 
 ## 8. Como atualizar este backup
 

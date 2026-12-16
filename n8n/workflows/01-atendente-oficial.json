@@ -1039,6 +1039,7 @@
     {
       "parameters": {
         "endpointUrl": "https://n8n.escola24demarco.tech/mcp/REDACTED-MCP-PATH",
+        "authentication": "bearerAuth",
         "options": {}
       },
       "type": "@n8n/n8n-nodes-langchain.mcpClientTool",
@@ -1048,7 +1049,13 @@
         2704
       ],
       "id": "e9aa4c51-6c9c-4296-b9c4-cb73c6becc9e",
-      "name": "Gerenciar Agendamento"
+      "name": "Gerenciar Agendamento",
+      "credentials": {
+        "httpBearerAuth": {
+          "id": "Rks6TH61Ehr4Yhdf",
+          "name": "MCP Agenda 24 de Março"
+        }
+      }
     },
     {
       "parameters": {
@@ -1992,7 +1999,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "availableInMCP": false
   },
-  "versionId": "8c85c789-7e52-4873-8e97-ced5300a85f0",
+  "versionId": "8093075a-e9a3-4cea-958f-b123664850b9",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "6ce26c63596f0cc4323563c529acfca0cccb0e57f6533d79a60a42c9ff862ae7"
