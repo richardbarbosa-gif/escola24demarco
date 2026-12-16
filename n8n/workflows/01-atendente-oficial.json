@@ -78,7 +78,7 @@
             {
               "id": "45f2dfe7-4854-4001-8c7b-a8d4a4b03eb8",
               "name": "message",
-              "value": "={{ $json.body.data.message.conversation }}",
+              "value": "={{ $json.body.data.message.conversation ?? $json.body.data.message.extendedTextMessage?.text ?? '' }}",
               "type": "string"
             },
             {
@@ -443,6 +443,29 @@
                     "operator": {
                       "type": "string",
                       "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              }
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "strict",
+                  "version": 3
+                },
+                "conditions": [
+                  {
+                    "id": "47a3626e-8bd3-43f8-8fc8-79b5a5476b5c",
+                    "leftValue": "={{ $('Merge').item.json.message_type }}",
+                    "rightValue": "extendedTextMessage",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals",
+                      "name": "filter.operator.equals"
                     }
                   }
                 ],
@@ -1529,6 +1552,13 @@
             "type": "main",
             "index": 0
           }
+        ],
+        [
+          {
+            "node": "Mensagem de texto",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
@@ -1962,7 +1992,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "availableInMCP": false
   },
-  "versionId": "ffd196d1-64ea-4f27-9b22-7afb723edfdb",
+  "versionId": "8c85c789-7e52-4873-8e97-ced5300a85f0",
   "meta": {
     "templateCredsSetupCompleted": true,
     "instanceId": "6ce26c63596f0cc4323563c529acfca0cccb0e57f6533d79a60a42c9ff862ae7"

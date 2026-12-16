@@ -58,6 +58,7 @@ Lead (WhatsApp) ──► Evolution API v2.3.8 (Hostinger VPS, Docker Manager)
 ### Detalhes do Atendente Oficial que costumam importar
 
 - **Normalização (nó `Dados`):** `phone` vem de `remoteJidAlt` quando o `remoteJid` é `@lid`. `wpp_id` mantém o JID original e é usado no envio.
+- **Texto da mensagem:** `message.conversation`, com fallback para `message.extendedTextMessage.text`. O switch *Tipo Mensagem* tem 3 saídas: `conversation` (0) e `extendedTextMessage` (2) vão para *Mensagem de texto*; `audioMessage` (1) vai para a transcrição.
 - **Filtro:** `from_me=false`, fora da blocklist, JID `@s.whatsapp.net` ou `@lid`, `messageType` em `conversation | extendedTextMessage | audioMessage`.
 - **Mensagens enviadas pelo número da escola** (`fromMe=true`) entram na memória como fala da IA. Isso permite que o humano assuma a conversa sem a IA perder o contexto.
 - **`reset123`** enviado pelo lead apaga a memória daquela sessão (uso de teste).
@@ -101,7 +102,7 @@ Efeito descrito no release oficial: a instância continua *open*, **consegue env
 
 ## 6. Pendências conhecidas (propostas, NÃO aplicadas)
 
-1. **`extendedTextMessage` é descartada sem aviso.** O Filtro aceita esse tipo, mas o switch *Tipo Mensagem* só tem saída para `conversation` e `audioMessage`. Além disso, o texto desse tipo fica em `message.extendedTextMessage.text`, e não em `message.conversation`. Com isso, respostas citando mensagem, textos com link e alguns clientes (WhatsApp Web/Desktop) nunca recebem resposta. A correção mínima, se aprovada: no `Dados`, `message = conversation ?? extendedTextMessage.text`; no switch, regra `extendedTextMessage` → *Mensagem de texto*.
+1. ~~`extendedTextMessage` descartada sem aviso.~~ **APLICADO em dez/2026, com aprovação.** No `Dados`, `message = conversation ?? extendedTextMessage?.text ?? ''`. No switch *Tipo Mensagem*, regra 3 (`extendedTextMessage`) → saída 2 → *Mensagem de texto*. Antes disso, respostas citando mensagem, textos com link e parte das mensagens do WhatsApp Web ficavam sem resposta.
 2. **O MCP Trigger e o Webhook não têm autenticação.** Quem tiver a URL pode criar ou apagar eventos na agenda, ou injetar mensagens falsas (que gastam OpenRouter e enviam WhatsApp pelo número da escola). Correção sem custo: Bearer auth no MCP Trigger (e no *Gerenciar Agendamento*) e header de auth no Webhook.
 3. **O repositório é público.** O ideal é deixá-lo privado. Enquanto for público, só sobe export sanitizado.
 4. Na descrição da tool `MarcarVisita` está escrito "ferramenta CriarEventos", mas o nome real é `CriarVisita`. O prompt do agente já usa o nome certo, então o impacto é baixo.
