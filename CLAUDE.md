@@ -108,6 +108,9 @@ Efeito descrito no release oficial: a instância continua *open*, **consegue env
 3. **O repositório é público.** O ideal é deixá-lo privado. Enquanto for público, só sobe export sanitizado.
 4. Na descrição da tool `MarcarVisita` está escrito "ferramenta CriarEventos", mas o nome real é `CriarVisita`. O prompt do agente já usa o nome certo, então o impacto é baixo.
 5. `redis:latest` no compose pode pular de versão major num redeploy. Fixar a versão em uma futura manutenção.
+6. **Recesso/feriados.** A grade de horários não conhecia dias fechados. A mudança está em `n8n/mudancas/2026-12-recesso-fim-de-ano.md`: lista `DIAS_FECHADOS` nos nós *Janela Da Busca* e *Validar Visita* + bloco no prompt. Status: proposta, testada em simulação, aguardando aplicação. Para feriados futuros, editar a lista **nos dois nós**.
+7. **Armadilha no Google Calendar:** *Montar Horários* e *Checar Conflito* bloqueiam o dia inteiro quando há evento de dia inteiro, mas leem só o `start.date`. Um evento de dia inteiro **de vários dias** (ex.: "Férias 24 a 27/12") bloqueia **só o primeiro dia**. Por isso, não confiar na agenda para recesso: usar `DIAS_FECHADOS`. Se o cliente quiser marcar folgas pela agenda, criar um evento por dia, ou corrigir o código para respeitar `end.date`.
+8. O toque 2 do follow-up diz "é só chegar na secretaria". Se ele sair durante o recesso, o lead pode ir à escola fechada. Impacto baixo, porque o follow-up só cobra até 72 h depois da última mensagem da Ana.
 
 ## 7. Credenciais (somente referências, os valores ficam no n8n e na Hostinger)
 
