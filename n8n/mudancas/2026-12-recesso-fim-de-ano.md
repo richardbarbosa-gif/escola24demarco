@@ -1,6 +1,6 @@
 # Mudança: recesso de fim de ano 2026/2027
 
-**Status:** proposta, testada em simulação, aguardando aplicação no n8n.
+**Status:** APLICADO no n8n em 17/12/2026. O export foi conferido: o código dos 3 nós é idêntico ao testado, e o prompt ganhou só o bloco do recesso.
 
 **Dias fechados:** 24, 25, 26 e 27/12/2026 e 31/12/2026, 01, 02 e 03/01/2027. **Retorno:** 04/01/2027. Os dias 28, 29 e 30/12 funcionam normalmente.
 
