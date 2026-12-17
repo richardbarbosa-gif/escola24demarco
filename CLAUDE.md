@@ -98,7 +98,7 @@ Efeito descrito no release oficial: a instância continua *open*, **consegue env
 
 **Causa raiz:** a credencial *Evolution API* do n8n apontava para `IP:porta` da VPS. O redeploy da v2.3.8 recriou o container e o Docker sorteou outra porta (`32669` → `32770`), porque o compose não fixa a porta do host. O n8n recebia (o webhook vai da Evolution para o domínio do n8n, que não mudou), mas falhava ao **enviar**.
 
-**Correção aplicada:** credencial atualizada com o endereço novo. Os leads que ficaram sem resposta foram reprocessados e o cliente confirmou que voltou.
+**Correção aplicada:** credencial atualizada com o endereço novo. O agente voltou a responder os leads novos. O lead das 17:31 (anterior à correção) foi respondido manualmente.
 
 **Como reprocessar um lead que ficou sem resposta:** n8n → *Executions* → execução com erro → setinha laranja → **"Retry with currently saved workflow"**. Recomeça do nó que falhou e envia a resposta que a IA já tinha gerado: não chama a IA de novo, não gasta OpenRouter e não duplica a memória. **Evitar o *Debug in editor*** para isso: ele roda o fluxo inteiro de novo e deixa os dados do lead fixados (pin) no Webhook (desafixar e salvar depois).
 
