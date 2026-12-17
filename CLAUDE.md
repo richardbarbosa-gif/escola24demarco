@@ -97,7 +97,7 @@ Efeito descrito no release oficial: a instância continua *open*, **consegue env
 2. Conferir no log: `v2.3.8` no cabeçalho das linhas e **ausência** de `stream errored out ... class="status"` depois de 1 h ou mais.
 3. Se a instância estiver em LOGOUT (foi o caso em 07/12/2026, desconectada de propósito), gerar o QR e escanear.
 4. Conferir na instância: webhook apontando para o n8n, evento `MESSAGES_UPSERT` e **"Webhook Base64" ligado** (o fluxo de áudio depende disso).
-5. Teste com um número fora da blocklist: texto, áudio e uma resposta citando mensagem (veja a pendência 6.1).
+5. Teste com um número fora da blocklist: texto, áudio e uma resposta citando mensagem (item 1 da seção 6).
 6. Só então republicar os workflows do n8n.
 
 ## 6. Pendências conhecidas (itens riscados já foram aplicados)
@@ -111,6 +111,11 @@ Efeito descrito no release oficial: a instância continua *open*, **consegue env
 6. ~~Recesso/feriados.~~ A grade de horários não conhecia dias fechados. A mudança está em `n8n/mudancas/2026-12-recesso-fim-de-ano.md`: lista `DIAS_FECHADOS` nos nós *Janela Da Busca* e *Validar Visita* + bloco no prompt. **APLICADO em 17/12/2026** (conferido no export). Para feriados futuros, editar a lista **nos dois nós** e o bloco do prompt; as datas passadas podem ficar na lista sem problema.
 7. **Armadilha no Google Calendar:** *Montar Horários* e *Checar Conflito* bloqueiam o dia inteiro quando há evento de dia inteiro, mas leem só o `start.date`. Um evento de dia inteiro **de vários dias** (ex.: "Férias 24 a 27/12") bloqueia **só o primeiro dia**. Por isso, não confiar na agenda para recesso: usar `DIAS_FECHADOS`. Se o cliente quiser marcar folgas pela agenda, criar um evento por dia, ou corrigir o código para respeitar `end.date`.
 8. O toque 2 do follow-up diz "é só chegar na secretaria". Se ele sair durante o recesso, o lead pode ir à escola fechada. Impacto baixo, porque o follow-up só cobra até 72 h depois da última mensagem da Ana.
+9. **`reset123` não funciona (bug antigo, achado nos testes de 17/12/2026).** O nó *Deletar Memórias* tem uma condição WHERE vazia e a coluna escrita como `=session_id ` (com espaço). O Postgres recusa (`Invalid sql name: ""`), a memória não é apagada e o Monitor de Erros dispara alerta. A correção proposta está em `n8n/mudancas/2026-12-reset123.md`, **aguardando aprovação**. Foi validada no ambiente de teste.
+
+## Ambiente de teste (`testes/`)
+
+Roda os workflows reais num n8n local, com Evolution, Supabase, OpenRouter, Gemini, Google Calendar e Telegram simulados (`testes/mock-server.js`). Postgres e Redis são reais. Não envia nada para o WhatsApp e não gasta nada. Como montar e rodar: `testes/README.md`. Resultado da última rodada: `testes/RESULTADOS.md`. **Rodar antes de propor qualquer mudança nova no n8n.**
 
 ## 7. Credenciais (somente referências, os valores ficam no n8n e na Hostinger)
 
