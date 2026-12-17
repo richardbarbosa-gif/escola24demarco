@@ -37,6 +37,7 @@ Lead (WhatsApp) ──► Evolution API v2.3.8 (Hostinger VPS, Docker Manager)
 ```
 
 - **Instância Evolution:** `Agente de IA - N8N - 24 de Março` (o nome é usado literalmente nos nós Evolution do n8n; se mudar, quebra).
+- **Endereço da Evolution (ARMADILHA):** o compose publica a porta como `ports: - "8080"`, sem porta fixa no host. Por isso o Docker sorteia uma porta alta a **cada redeploy** (ex.: `IP:32669` virou `IP:32770` em 17/12/2026). Qualquer coisa apontada para `IP:porta` quebra no próximo redeploy. O endereço estável é o domínio HTTPS do Traefik (`https://${COMPOSE_PROJECT_NAME}.${TRAEFIK_HOST}`, o mesmo do `SERVER_URL`), que não muda.
 - **Compose da Evolution:** `evolution/docker-compose.yml`. É colado no Docker Manager da Hostinger. As variáveis `${API_KEY}`, `${POSTGRES_PASSWORD}`, `${COMPOSE_PROJECT_NAME}` e `${TRAEFIK_HOST}` ficam no painel e não vão no arquivo.
 - **Erros:** todos os workflows apontam para o *Monitor de Erros*, que alerta no Telegram.
 
@@ -91,14 +92,25 @@ Efeito descrito no release oficial: a instância continua *open*, **consegue env
 
 **Não foi para a v2.4.0:** ainda é *release candidate* (rc2), fora do `main`, e exige **ativação de licença**. Sem a licença, todos os endpoints respondem `503 LICENSE_REQUIRED`. Não usar em produção sem avaliar.
 
+### 17/12/2026: depois do upgrade, o agente recebia mas não respondia
+
+**Sintoma:** primeiro lead depois da reconexão (anúncio, 17:31) chegou na Evolution em tempo real, mas ficou sem resposta.
+
+**Causa raiz:** a credencial *Evolution API* do n8n apontava para `IP:porta` da VPS. O redeploy da v2.3.8 recriou o container e o Docker sorteou outra porta (`32669` → `32770`), porque o compose não fixa a porta do host. O n8n recebia (o webhook vai da Evolution para o domínio do n8n, que não mudou), mas falhava ao **enviar**.
+
+**Correção aplicada:** credencial atualizada com o endereço novo.
+
+**Como diagnosticar rápido da próxima vez:** se a Evolution loga a mensagem recebida e não há erro de webhook, o problema está no n8n. A tela *Activity* da OpenRouter separa os casos: se houve chamada à IA, a falha é no envio (credencial Evolution); se não houve chamada, a falha é antes (workflow não publicado, Supabase ou webhook).
+
 ### Procedimento de upgrade da Evolution (Hostinger Docker Manager)
 
 1. Docker Manager → projeto da Evolution → editar o compose → colar `evolution/docker-compose.yml` → redeploy. Os volumes `postgres_data`, `redis_data` e `evolution_instances` são preservados.
 2. Conferir no log: `v2.3.8` no cabeçalho das linhas e **ausência** de `stream errored out ... class="status"` depois de 1 h ou mais.
 3. Se a instância estiver em LOGOUT (foi o caso em 07/12/2026, desconectada de propósito), gerar o QR e escanear.
 4. Conferir na instância: webhook apontando para o n8n, evento `MESSAGES_UPSERT` e **"Webhook Base64" ligado** (o fluxo de áudio depende disso).
-5. Teste com um número fora da blocklist: texto, áudio e uma resposta citando mensagem (item 1 da seção 6).
-6. Só então republicar os workflows do n8n.
+5. **Conferir a credencial *Evolution API* no n8n** (Server URL e apikey). Se ela usa `IP:porta`, a porta **mudou** no redeploy (veja o incidente de 17/12/2026). Atualizar e salvar.
+6. Teste com um número fora da blocklist: texto, áudio e uma resposta citando mensagem (item 1 da seção 6).
+7. Só então republicar **todos** os workflows do n8n, inclusive o *Keep Alive* (o Supabase free pausa com 7 dias sem atividade).
 
 ## 6. Pendências conhecidas (itens riscados já foram aplicados)
 
@@ -112,6 +124,8 @@ Efeito descrito no release oficial: a instância continua *open*, **consegue env
 7. **Armadilha no Google Calendar:** *Montar Horários* e *Checar Conflito* bloqueiam o dia inteiro quando há evento de dia inteiro, mas leem só o `start.date`. Um evento de dia inteiro **de vários dias** (ex.: "Férias 24 a 27/12") bloqueia **só o primeiro dia**. Por isso, não confiar na agenda para recesso: usar `DIAS_FECHADOS`. Se o cliente quiser marcar folgas pela agenda, criar um evento por dia, ou corrigir o código para respeitar `end.date`.
 8. O toque 2 do follow-up diz "é só chegar na secretaria". Se ele sair durante o recesso, o lead pode ir à escola fechada. Impacto baixo, porque o follow-up só cobra até 72 h depois da última mensagem da Ana.
 9. **`reset123` não funciona (bug antigo, achado nos testes de 17/12/2026).** O nó *Deletar Memórias* tem uma condição WHERE vazia e a coluna escrita como `=session_id ` (com espaço). O Postgres recusa (`Invalid sql name: ""`), a memória não é apagada e o Monitor de Erros dispara alerta. A correção proposta está em `n8n/mudancas/2026-12-reset123.md`, **aguardando aprovação**. Foi validada no ambiente de teste.
+
+10. **Credencial Evolution em `IP:porta` (recomendado trocar, aguardando decisão).** Apontar a credencial para o domínio HTTPS do Traefik em vez de `IP:porta`: (a) não quebra mais em redeploy; (b) a apikey deixa de trafegar em **HTTP aberto** pela internet. Mudança só na credencial, sem lógica e sem custo. Depois de validado, dá para avaliar remover a publicação da porta no compose (`ports`), o que reduz a superfície exposta.
 
 ## Ambiente de teste (`testes/`)
 
