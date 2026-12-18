@@ -4,6 +4,7 @@
 //   recesso-23   n8n com relogio em 2026-12-23 10:00 (quarta, vespera do recesso)
 //   recesso-30   n8n com relogio em 2026-12-30 18:00 (vespera do 2o bloco)
 //   followup     relogio real: cron do follow-up (espera ate 6 min)
+//   visita       proposta 'visita registrada' (precisa da copia com o patch importada)
 const { execSync } = require('child_process');
 const N8N = 'http://localhost:5678';
 const MOCK = 'http://localhost:9000';
@@ -383,6 +384,58 @@ async function suiteFollowup() {
   });
 }
 
+
+// Proposta "visita registrada": o prompt passa a mostrar o visit_at do cadastro.
+async function suiteVisita() {
+  const casos = [
+    ['V01 Lead novo (sem cadastro): "nenhuma"', '5500955550001', null, /: nenhuma$/],
+    ['V02 Lead sem visita: "nenhuma"', '5500955550002', { visit_at: null }, /: nenhuma$/],
+    ['V03 Visita futura (UTC, como o Supabase devolve): dia, data e hora de Brasilia', '5500955550003',
+      { visit_at: '2027-01-05T13:30:00+00:00', status: 'visita_agendada' }, /: terça-feira, 05\/01\/2027 às 10:30$/],
+    ['V04 Visita futura gravada com -03:00 (como o MarcarVisita manda)', '5500955550004',
+      { visit_at: '2027-01-05T10:30:00.000-03:00', status: 'visita_agendada' }, /: terça-feira, 05\/01\/2027 às 10:30$/],
+    ['V05 Visita que ja passou: marcada como passada', '5500955550005',
+      { visit_at: '2026-11-10T10:00:00-03:00', status: 'visita_agendada' }, /às 10:00 \(essa data já passou\)$/],
+  ];
+  for (const [nome, phone, lead, re] of casos) {
+    await teste(nome, async () => {
+      const jid = phone + '@s.whatsapp.net';
+      if (lead) await seed({ leads: [{ phone, name: 'Visita', status: 'novo', ...lead }] });
+      await enviar(payload({ phone, texto: 'Combinado, eu agradeço' }));
+      const s = await esperarResposta(jid);
+      ok(textos(s, jid).length >= 1, 'agente respondeu normalmente (expressao nao quebrou o fluxo)', s.evolution);
+      ok(s.llm[0] && re.test(s.llm[0].visitaLinha), 'linha da visita correta', s.llm[0] && s.llm[0].visitaLinha);
+      ok(s.llm[0] && s.llm[0].temRegraVisita, 'bloco VISITA JA REGISTRADA presente no prompt');
+    });
+  }
+  await teste('V08 Cadeia real: MarcarVisita grava num turno, a linha aparece no turno seguinte', async () => {
+    const phone = '5500955550008', jid = phone + '@s.whatsapp.net';
+    await enviar(payload({ phone, texto: '[[TOOL:MarcarVisita {"data_visita":"2027-01-05T10:30:00.000-03:00"}]]' }));
+    await esperarResposta(jid);
+    await sleep(3000);
+    await enviar(payload({ phone, texto: 'Combinado, eu agradeco' }));
+    const s = await esperarResposta(jid, { min: 2 });
+    const ult = s.llm[s.llm.length - 1];
+    ok(s.llm[0].visitaLinha.endsWith(': nenhuma'), 'turno 1 (antes de agendar): nenhuma', s.llm[0].visitaLinha);
+    ok(/terça-feira, 05\/01\/2027 às 10:30$/.test(ult.visitaLinha), 'turno 2: visita aparece', ult.visitaLinha);
+  });
+  await teste('V06 Audio com visita registrada: linha correta tambem no ramo de audio', async () => {
+    const phone = '5500955550006', jid = phone + '@s.whatsapp.net';
+    await seed({ leads: [{ phone, name: 'Audio', status: 'visita_agendada', visit_at: '2027-01-05T10:30:00.000-03:00' }] });
+    await enviar(payload({ phone, tipo: 'audioMessage' }));
+    const s = await esperarResposta(jid, { timeout: 60000 });
+    ok(textos(s, jid).length >= 1 && /às 10:30$/.test(s.llm[0]?.visitaLinha || ''), 'ok', s.llm[0]);
+  });
+  await teste('V07 Anti-rajada com visita registrada: 2 mensagens, 1 chamada, linha correta', async () => {
+    const phone = '5500955550007', jid = phone + '@s.whatsapp.net';
+    await seed({ leads: [{ phone, name: 'Rajada', status: 'visita_agendada', visit_at: '2027-01-05T10:30:00.000-03:00' }] });
+    await enviar(payload({ phone, texto: 'ok' })); await sleep(2000);
+    await enviar(payload({ phone, tipo: 'extendedTextMessage', texto: 'obrigada' }));
+    const s = await esperarResposta(jid, { timeout: 60000 });
+    ok(s.llm.length === 1 && /às 10:30$/.test(s.llm[0].visitaLinha), 'ok', s.llm);
+  });
+}
+
 (async () => {
   const suite = process.argv[2] || 'fluxo';
   if (suite === 'fluxo') await suiteFluxo();
@@ -395,6 +448,7 @@ async function suiteFollowup() {
     dias: ['2026-12-30', '2027-01-04', '2027-01-05', '2027-01-06'], // relogio ja passou das 18:00: so 19:30 no dia 30 (1+3+3+1)
     criar: [['2027-01-02T09:00:00.000-03:00', false], ['2027-01-04T08:00:00.000-03:00', true]] });
   else if (suite === 'followup') await suiteFollowup();
+  else if (suite === 'visita') await suiteVisita();
   const fs = require('fs');
   fs.mkdirSync('/tmp/resultados-teste', { recursive: true });
   fs.writeFileSync(`/tmp/resultados-teste/${suite}.json`, JSON.stringify(resultados, null, 1));

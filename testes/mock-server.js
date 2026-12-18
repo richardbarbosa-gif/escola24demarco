@@ -128,7 +128,7 @@ function llm(req, res, body) {
   const ultima = msgs[msgs.length - 1] || {};
   const ultimaUser = [...msgs].reverse().find((m) => m.role === 'user');
   const reg = { ts: Date.now(), tools, systemTemNoRecesso: system.includes('RECESSO DE FIM DE ANO'),
-    systemLen: system.length, ultimaMsg: textoDe(ultimaUser?.content).slice(0, 300) };
+    systemLen: system.length, visitaLinha: (system.match(/Visita registrada no sistema:[^\n]*/) || [''])[0], temRegraVisita: system.includes('VISITA JÁ REGISTRADA'), ultimaMsg: textoDe(ultimaUser?.content).slice(0, 300) };
   let resposta;
   const allText = msgs.map((m) => textoDe(m.content)).join('\n');
   if (allText.includes('Rascunho:') && !tools.length) {

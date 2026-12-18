@@ -50,3 +50,14 @@ A única falha (T13, `reset123`) é **um bug antigo** que já estava no export o
 ## Observação sem impacto
 
 *Marcar Aguardando* roda uma vez por parte da resposta (2 partes geram 2 updates iguais). É idempotente e já era assim. Não mexer.
+
+## 18/12/2026: proposta "visita registrada" (`n8n/mudancas/2026-12-visita-registrada.md`)
+
+Rodada com a mudança aplicada numa cópia local do *Atendente Oficial*. Depois, a cópia voltou à versão fiel à produção.
+
+| Suíte | Resultado |
+|---|---|
+| `visita` (V01–V08: lead novo, sem visita, visita em UTC, visita com -03:00, visita passada, áudio, anti-rajada, cadeia real MarcarVisita → turno seguinte) | **8/8** |
+| `fluxo` (regressão com a mudança) | **23/24**, idêntico à linha de base (só o T13 `reset123`, bug antigo) |
+
+Prova que a informação certa chega ao modelo em todos os caminhos e que nada quebrou. Não prova que o modelo real obedece à regra: isso se valida ao vivo.
