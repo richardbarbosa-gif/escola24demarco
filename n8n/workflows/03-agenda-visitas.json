@@ -26,10 +26,10 @@
       "type": "n8n-nodes-base.executeWorkflowTrigger",
       "typeVersion": 1.1,
       "position": [
-        -2320,
-        160
+        -784,
+        688
       ],
-      "id": "455fadcb-fbe9-4205-8891-bae845cbdc5e",
+      "id": "6a4e4653-7ef2-4e2a-a6aa-a9ecfa072734",
       "name": "Início"
     },
     {
@@ -91,10 +91,10 @@
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.4,
       "position": [
-        -2096,
-        160
+        -560,
+        688
       ],
-      "id": "2a65f7b3-d2af-4906-a070-d3ee8d1dfcab",
+      "id": "0a178850-568b-45ba-94a7-181cc6f1fd34",
       "name": "Ação"
     },
     {
@@ -104,10 +104,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -1872,
-        -16
+        -336,
+        512
       ],
-      "id": "72263891-cbf4-46ef-b8fe-61bc1e13159f",
+      "id": "18cb613b-7c4d-4be1-b188-7e772f47ee94",
       "name": "Janela Da Busca"
     },
     {
@@ -127,10 +127,10 @@
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
       "position": [
-        -1648,
-        64
+        -112,
+        592
       ],
-      "id": "96280b20-a0f4-4817-b9d0-2484dc056582",
+      "id": "7ac32732-8193-4a34-8a81-bffbd665fa01",
       "name": "Buscar Ocupados",
       "alwaysOutputData": true,
       "credentials": {
@@ -147,10 +147,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -1424,
-        -16
+        112,
+        512
       ],
-      "id": "7391e475-0244-40f2-99c0-39647c26c817",
+      "id": "2d9a9784-b9d9-43b2-822e-d5dcd26b0ca0",
       "name": "Montar Horários"
     },
     {
@@ -160,10 +160,10 @@
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -2048,
-        288
+        -512,
+        816
       ],
-      "id": "dead526b-e65c-4139-8625-711c75bcd7bb",
+      "id": "245170bf-4e34-4d74-9c05-c322bbd7463f",
       "name": "Validar Visita"
     },
     {
@@ -193,10 +193,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        -1648,
-        256
+        -112,
+        784
       ],
-      "id": "eb51fab3-c3d5-47dc-aeef-4067a059d585",
+      "id": "2f81a87f-1f1c-4679-8987-e865b4f4a33b",
       "name": "Válido?"
     },
     {
@@ -209,17 +209,17 @@
           "cachedResultName": "Agenda escola 24 de março"
         },
         "returnAll": true,
-        "timeMin": "={{ $json.inicio }}",
-        "timeMax": "={{ $json.fim }}",
+        "timeMin": "={{ $now.toISO() }}",
+        "timeMax": "={{ $now.plus({ days: 31 }).toISO() }}",
         "options": {}
       },
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
       "position": [
-        -1424,
-        176
+        112,
+        704
       ],
-      "id": "711db793-95e1-494b-8381-65e930e0a50a",
+      "id": "12841988-eecb-4b5a-b601-ec2cf78125c4",
       "name": "Buscar Conflito",
       "alwaysOutputData": true,
       "credentials": {
@@ -231,15 +231,15 @@
     },
     {
       "parameters": {
-        "jsCode": "// === Checar Conflito ===\n// Impede duas visitas no mesmo horario (1 visita por slot).\nconst TZ = 'America/Sao_Paulo';\nconst v = $('Validar Visita').first().json;\nconst ini = DateTime.fromISO(v.inicio).setZone(TZ);\nconst fim = DateTime.fromISO(v.fim).setZone(TZ);\n\nlet ocupado = false;\nfor (const it of $input.all()) {\n  const e = it.json ?? {};\n  if (!e.start || e.status === 'cancelled') continue;\n  let oi, of_;\n  if (e.start.dateTime && e.end?.dateTime) {\n    oi = DateTime.fromISO(e.start.dateTime).setZone(TZ);\n    of_ = DateTime.fromISO(e.end.dateTime).setZone(TZ);\n  } else if (e.start.date) {\n    const d = DateTime.fromISO(e.start.date, { zone: TZ });\n    oi = d.startOf('day'); of_ = d.endOf('day');\n  } else continue;\n  if (ini < of_ && fim > oi) { ocupado = true; break; }\n}\n\nif (ocupado) {\n  return [{ json: { livre: false, motivo: 'Esse horario acabou de ser ocupado. '\n    + 'Chame BuscarHorariosDisponiveis e ofereca duas opcoes novas ao lead.' } }];\n}\n\nreturn [{ json: { livre: true, ...v } }];\n"
+        "jsCode": "// === Checar Conflito ===\n// Impede duas visitas no mesmo horario (1 visita por slot).\n// TRAVA (dez/2026): se o evento que ocupa o horario e DA MESMA PESSOA\n// (mesmo telefone) e comeca no mesmo horario, a visita ja existe.\n// Nesse caso devolve ja_agendado em vez de \"ocupado\" e NAO cria outro evento.\n// REMARCACAO (dez/2026): lista as OUTRAS visitas futuras da mesma pessoa\n// (titulo comecando com \"Visita\"), que sao canceladas depois que a nova for criada.\n// Sem telefone para comparar, funciona exatamente como antes.\nconst TZ = 'America/Sao_Paulo';\nconst v = $('Validar Visita').first().json;\nconst ini = DateTime.fromISO(v.inicio).setZone(TZ);\nconst fim = DateTime.fromISO(v.fim).setZone(TZ);\nconst agora = $now.setZone(TZ);\n\n// Telefones de um texto, reduzidos aos 8 ultimos digitos\n// (casa com ou sem 55, DDD, nono digito, espaco, parenteses ou traco).\nconst telefones = (txt) => {\n  const achados = new Set();\n  for (const m of String(txt ?? '').match(/\\+?\\d[\\d\\s().-]{8,}\\d/g) ?? []) {\n    const d = m.replace(/\\D/g, '');\n    if (d.length >= 10 && d.length <= 13) achados.add(d.slice(-8));\n  }\n  return achados;\n};\nconst telNovo = telefones(`${v.descricao ?? ''} ${v.titulo ?? ''}`);\n\nlet ocupado = false;\nlet doMesmoLead = null;\nconst antigas = [];\nfor (const it of $input.all()) {\n  const e = it.json ?? {};\n  if (!e.start || e.status === 'cancelled') continue;\n  let oi, of_;\n  if (e.start.dateTime && e.end?.dateTime) {\n    oi = DateTime.fromISO(e.start.dateTime).setZone(TZ);\n    of_ = DateTime.fromISO(e.end.dateTime).setZone(TZ);\n  } else if (e.start.date) {\n    const d = DateTime.fromISO(e.start.date, { zone: TZ });\n    oi = d.startOf('day'); of_ = d.endOf('day');\n  } else continue;\n  const telEvento = telefones(`${e.description ?? ''} ${e.summary ?? ''}`);\n  const mesmaPessoa = [...telNovo].some((t) => telEvento.has(t));\n  if (ini < of_ && fim > oi) {\n    if (mesmaPessoa && oi.toMillis() === ini.toMillis()) doMesmoLead = doMesmoLead ?? e;\n    else ocupado = true;\n  } else if (mesmaPessoa && e.id && e.start.dateTime && oi > agora\n             && /^\\s*visita\\b/i.test(String(e.summary ?? ''))) {\n    antigas.push({ id: e.id, inicio: oi.toISO(),\n      rotulo: oi.setLocale('pt-BR').toFormat(\"cccc, dd/LL 'às' HH:mm\") });\n  }\n}\n\nif (doMesmoLead) {\n  return [{ json: { livre: false, ja_agendado: true, event_id: doMesmoLead.id ?? null,\n    inicio: v.inicio, rotulo: v.rotulo } }];\n}\n\nif (ocupado) {\n  return [{ json: { livre: false, motivo: 'Esse horario acabou de ser ocupado. '\n    + 'Chame BuscarHorariosDisponiveis e ofereca duas opcoes novas ao lead.' } }];\n}\n\nreturn [{ json: { livre: true, ...v, antigas } }];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -1200,
-        176
+        336,
+        704
       ],
-      "id": "dfc68c9f-5a44-4feb-9e4b-5da050a93e24",
+      "id": "a621a52f-30e9-4ae1-b755-d9dc9a448d71",
       "name": "Checar Conflito"
     },
     {
@@ -269,10 +269,10 @@
       "type": "n8n-nodes-base.if",
       "typeVersion": 2.3,
       "position": [
-        -976,
-        176
+        560,
+        704
       ],
-      "id": "6b660649-4303-44e2-93b4-4911232b3810",
+      "id": "89d369b0-35c7-4a0d-8fbf-1d9ab441f313",
       "name": "Livre?"
     },
     {
@@ -293,10 +293,10 @@
       "type": "n8n-nodes-base.googleCalendar",
       "typeVersion": 1.3,
       "position": [
-        -752,
-        128
+        784,
+        656
       ],
-      "id": "f5c937b4-5aed-452c-a714-6b0a3a4006cb",
+      "id": "e7a277b5-77af-4e20-b59f-67f3313debc7",
       "name": "Criar Evento",
       "credentials": {
         "googleCalendarOAuth2Api": {
@@ -307,29 +307,103 @@
     },
     {
       "parameters": {
-        "jsCode": "// === Resposta OK ===\nconst v = $('Validar Visita').first().json;\nconst ev = $json ?? {};\nreturn [{\n  json: {\n    ok: true,\n    agendado: true,\n    event_id: ev.id ?? null,\n    inicio: v.inicio,\n    rotulo: v.rotulo,\n    instrucao: 'Visita criada com sucesso. Agora chame MarcarVisita passando data_visita = '\n             + v.inicio + '. Depois envie o resumo do agendamento ao lead.'\n  }\n}];\n"
+        "jsCode": "// === Resposta OK ===\n// REMARCACAO (dez/2026): informa ao agente as visitas antigas da pessoa que\n// foram canceladas automaticamente. Se alguma nao pode ser apagada, passa o ID\n// para o agente usar DeletarEvento.\nconst v = $('Validar Visita').first().json;\nconst ev = $('Criar Evento').first().json ?? {};\nconst antigas = $('Checar Conflito').first().json.antigas ?? [];\n\nlet apagadas = [], falhas = [];\nif (antigas.length) {\n  let res = [];\n  try { res = $('Apagar Antiga').all(); } catch (e) { res = []; }\n  antigas.forEach((a, i) => {\n    const r = res[i]?.json;\n    if (r && !r.error) apagadas.push(a); else falhas.push(a);\n  });\n}\n\nlet instrucao = 'Visita criada com sucesso. Agora chame MarcarVisita passando data_visita = ' + v.inicio + '. ';\nif (apagadas.length)\n  instrucao += 'A visita anterior desta pessoa (' + apagadas.map((a) => a.rotulo).join('; ')\n             + ') foi cancelada automaticamente, porque agora vale o horario novo. Nao chame DeletarEvento. '\n             + 'No resumo, deixe claro que o horario anterior foi substituido pelo novo. ';\nif (falhas.length)\n  instrucao += 'Nao consegui cancelar a visita anterior automaticamente: chame DeletarEvento com Event_ID = '\n             + falhas.map((a) => a.id).join(' e depois com Event_ID = ') + '. ';\ninstrucao += 'Depois envie o resumo do agendamento ao lead.';\n\nreturn [{\n  json: {\n    ok: true,\n    agendado: true,\n    event_id: ev.id ?? null,\n    inicio: v.inicio,\n    rotulo: v.rotulo,\n    visitas_anteriores_canceladas: apagadas.map((a) => a.rotulo),\n    instrucao\n  }\n}];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -528,
-        128
+        1680,
+        656
       ],
-      "id": "8412e110-e1a9-4d6d-9e67-7ac823b3025e",
+      "id": "8f5c027b-53e7-49c9-9a66-1eb30b9ccf8c",
       "name": "Resposta OK"
     },
     {
       "parameters": {
-        "jsCode": "// === Resposta Erro ===\nconst motivo = $json.motivo ?? 'Nao foi possivel agendar.';\nreturn [{\n  json: {\n    ok: false,\n    agendado: false,\n    erro: motivo,\n    instrucao: 'NAO diga ao lead que a visita foi agendada. ' + motivo\n  }\n}];\n"
+        "jsCode": "// === Resposta Erro ===\n// TRAVA (dez/2026): ja_agendado vem do Checar Conflito quando a pessoa JA TEM\n// visita exatamente nesse horario. Nao e erro: confirma, sem criar outro evento.\nif ($json.ja_agendado === true) {\n  return [{\n    json: {\n      ok: true,\n      agendado: true,\n      ja_existia: true,\n      event_id: $json.event_id ?? null,\n      inicio: $json.inicio,\n      rotulo: $json.rotulo,\n      instrucao: 'Esta pessoa JA TINHA esta visita agendada exatamente nesse horario (' + $json.rotulo + '). '\n               + 'A visita esta confirmada e mantida: NAO chame CriarVisita de novo, NAO ofereca outros horarios '\n               + 'e NAO diga que o horario foi ocupado ou que houve erro. '\n               + 'Se o cadastro ainda nao mostra essa visita, chame MarcarVisita passando data_visita = ' + $json.inicio + '. '\n               + 'Depois apenas confirme a pessoa, de forma breve, que a visita continua de pe.'\n    }\n  }];\n}\n\nconst motivo = $json.motivo ?? 'Nao foi possivel agendar.';\nreturn [{\n  json: {\n    ok: false,\n    agendado: false,\n    erro: motivo,\n    instrucao: 'NAO diga ao lead que a visita foi agendada. ' + motivo\n  }\n}];\n"
       },
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
       "position": [
-        -752,
-        352
+        784,
+        880
       ],
-      "id": "3b9280a5-a710-4f8b-9bc2-ae511dbaaa8c",
+      "id": "6d60f192-3ad7-46f0-a665-3aba4fee1c8c",
       "name": "Resposta Erro"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "aa000000-0000-4000-a000-0000000000c5",
+              "leftValue": "={{ ($('Checar Conflito').first().json.antigas ?? []).length }}",
+              "rightValue": 0,
+              "operator": {
+                "type": "number",
+                "operation": "gt"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "0df26c40-0fba-40df-a42b-134a0e453c23",
+      "name": "Tem Visita Antiga?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1008,
+        656
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// === Separar Antigas ===\n// Um item por visita antiga da mesma pessoa (vem do Checar Conflito).\nreturn ($('Checar Conflito').first().json.antigas ?? []).map((a) => ({ json: a }));\n"
+      },
+      "id": "59f601ba-ed92-4886-9d3e-52c657f33d2c",
+      "name": "Separar Antigas",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1232,
+        560
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "delete",
+        "calendar": {
+          "__rl": true,
+          "value": "3e570f1d32bd70c715c045636dadcc97af783aefb25bc8cc2063b4613aee4445@group.calendar.google.com",
+          "mode": "list",
+          "cachedResultName": "Agenda escola 24 de março"
+        },
+        "eventId": "={{ $json.id }}",
+        "options": {}
+      },
+      "id": "f1077eeb-c4d2-45c8-9eb2-aa35f5e7338d",
+      "name": "Apagar Antiga",
+      "type": "n8n-nodes-base.googleCalendar",
+      "typeVersion": 1.3,
+      "position": [
+        1456,
+        560
+      ],
+      "credentials": {
+        "googleCalendarOAuth2Api": {
+          "id": "fsBjwapJl9lY1exa",
+          "name": "Google Calendar - escola"
+        }
+      },
+      "onError": "continueRegularOutput"
     }
   ],
   "connections": {
@@ -457,6 +531,46 @@
       "main": [
         [
           {
+            "node": "Tem Visita Antiga?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Tem Visita Antiga?": {
+      "main": [
+        [
+          {
+            "node": "Separar Antigas",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Resposta OK",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Separar Antigas": {
+      "main": [
+        [
+          {
+            "node": "Apagar Antiga",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Apagar Antiga": {
+      "main": [
+        [
+          {
             "node": "Resposta OK",
             "type": "main",
             "index": 0
@@ -474,7 +588,7 @@
     "callerPolicy": "workflowsFromSameOwner",
     "availableInMCP": false
   },
-  "versionId": "fb9066bf-9fe1-4cfa-b9b3-1191fc5d2959",
+  "versionId": "f1c2db89-b17e-4536-8553-421019a1f771",
   "meta": {
     "instanceId": "6ce26c63596f0cc4323563c529acfca0cccb0e57f6533d79a60a42c9ff862ae7"
   },

@@ -1,6 +1,6 @@
 # Proposta: trava no *Checar Conflito* (a mesma pessoa no mesmo horário não vira "ocupado")
 
-**Status:** PROPOSTA, aguardando aprovação (regra de ouro 1). Validada no ambiente de teste (11/11 e regressão sem mudança).
+**Status:** **APLICADO em 19/12/2026**, dentro de `2026-12-remarcacao.md`. Validada no ambiente de teste (11/11 e regressão sem mudança).
 **Complementa:** `2026-12-visita-registrada.md` (correção no prompt, aplicada em 18/12/2026).
 
 ## Por que o prompt sozinho não basta

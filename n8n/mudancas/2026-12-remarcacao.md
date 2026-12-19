@@ -1,6 +1,6 @@
 # Proposta: remarcação sem evento órfão (uma pessoa, uma visita futura)
 
-**Status:** PROPOSTA, testada, aguardando aplicação. Inclui a trava (`2026-12-trava-checar-conflito.md`): quem aplicar esta não precisa aplicar a trava separada.
+**Status:** **APLICADO em 19/12/2026.** Conferido no export: os 16 nós, as ligações e a linha do prompt estão idênticos ao testado. Inclui a trava (`2026-12-trava-checar-conflito.md`): quem aplicar esta não precisa aplicar a trava separada.
 **Resolve:** pendência 12 do CLAUDE.md, e também os eventos duplicados em horários diferentes (caso Adrielle 9:00, 9:30 e 10:00 em 19/12).
 
 ## O problema
