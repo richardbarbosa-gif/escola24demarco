@@ -32,6 +32,8 @@ n8n publish:workflow --id=<cada id, menos o RAG>
 testes/iniciar-n8n.sh                                   # relógio real
 node testes/rodar-testes.js fluxo                       # 24 cenários
 node testes/rodar-testes.js followup                    # espera o cron (até 6 min)
+node testes/rodar-testes.js visita                      # proposta "visita registrada" (prompt)
+node testes/rodar-testes.js trava                       # proposta "trava no Checar Conflito"
 testes/iniciar-n8n.sh "2026-12-23 10:00:00"             # relógio simulado
 node testes/rodar-testes.js recesso-23
 testes/iniciar-n8n.sh "2026-12-30 18:00:00"

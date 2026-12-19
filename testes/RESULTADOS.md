@@ -61,3 +61,15 @@ Rodada com a mudança aplicada numa cópia local do *Atendente Oficial*. Depois,
 | `fluxo` (regressão com a mudança) | **23/24**, idêntico à linha de base (só o T13 `reset123`, bug antigo) |
 
 Prova que a informação certa chega ao modelo em todos os caminhos e que nada quebrou. Não prova que o modelo real obedece à regra: isso se valida ao vivo.
+
+## 19/12/2026: proposta "trava no Checar Conflito" (`n8n/mudancas/2026-12-trava-checar-conflito.md`)
+
+O ambiente local foi recriado do zero a partir do repositório (`preparar.py`), e a trava foi aplicada só na cópia do *Agenda Visitas*.
+
+| Suíte | Resultado |
+|---|---|
+| `trava` (K01–K11: caso Alinne de ponta a ponta, telefone em formatos diferentes, com e sem o nono dígito, outra pessoa, bloqueio sem telefone, pedido sem telefone, sobreposição em outro início, dois eventos no slot, evento cancelado, números que não são telefone, outro horário livre) | **11/11** |
+| `fluxo` (regressão com a trava) | **23/24**, idêntico à linha de base (só o T13 `reset123`, bug antigo) |
+| `recesso-23` (relógio simulado) | **6/6**. A busca falhou na primeira rodada, logo depois do n8n subir, e passou ao repetir. Ela não passa pelos nós alterados. |
+
+Achado do próprio teste: o K01 falhou na primeira rodada por um erro **do script de teste**, não da trava. A segunda chamada no mesmo teste não esperava a segunda resposta e "vazava" para o teste seguinte. Corrigido em `rodar-testes.js`. Pelas execuções no n8n, a trava já respondia certo nessa rodada.

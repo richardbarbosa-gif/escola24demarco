@@ -1,6 +1,6 @@
 # Proposta: Ana "esquece" que já agendou e queima horário (visita registrada no prompt)
 
-**Status:** PROPOSTA, aguardando aprovação (regra de ouro 1). Validada no ambiente de teste.
+**Status:** **APLICADO em 18/12/2026**, com aprovação. Conferido no export do dia 19/12: só o prompt mudou e o texto é idêntico ao testado. Em produção foi colado em um bloco único logo abaixo de `Telefone:` (linha + regra), o que é equivalente às duas inserções descritas abaixo. Complemento no código: `2026-12-trava-checar-conflito.md`.
 **Achado em:** 18/12/2026, a partir de uma conversa real (lead Alinne, 17/12, 22:50–22:53).
 
 ## O que aconteceu (evidência)

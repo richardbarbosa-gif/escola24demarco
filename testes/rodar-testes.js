@@ -5,6 +5,7 @@
 //   recesso-30   n8n com relogio em 2026-12-30 18:00 (vespera do 2o bloco)
 //   followup     relogio real: cron do follow-up (espera ate 6 min)
 //   visita       proposta 'visita registrada' (precisa da copia com o patch importada)
+//   trava        proposta 'trava no Checar Conflito' (precisa do Agenda Visitas com o patch)
 const { execSync } = require('child_process');
 const N8N = 'http://localhost:5678';
 const MOCK = 'http://localhost:9000';
@@ -436,6 +437,101 @@ async function suiteVisita() {
   });
 }
 
+// Proposta "trava no Checar Conflito": a mesma pessoa no mesmo horario nao vira "ocupado".
+function diaUtil(diasAFrente) {
+  const base = new Date(Date.now() + diasAFrente * 86400000);
+  const loc = new Date(base.toLocaleString('en-US', { timeZone: 'America/Sao_Paulo' }));
+  while (loc.getDay() === 0 || loc.getDay() === 6 || DIAS_FECHADOS.includes(loc.toISOString().slice(0, 10))) loc.setDate(loc.getDate() + 1);
+  return `${loc.getFullYear()}-${String(loc.getMonth() + 1).padStart(2, '0')}-${String(loc.getDate()).padStart(2, '0')}`;
+}
+async function suiteTrava() {
+  const d = diaUtil(3);
+  const ev = (summary, description, hi = '10:00', hf = '10:30', extra = {}) =>
+    ({ summary, description, start: { dateTime: `${d}T${hi}:00-03:00` }, end: { dateTime: `${d}T${hf}:00-03:00` }, ...extra });
+  const criar = (phone, descricao, titulo = 'Visita - Alinne - Enfermagem', hora = '10:00') =>
+    chamarFerramenta(phone, 'CriarVisita', { inicio: `${d}T${hora}:00.000-03:00`, titulo, descricao });
+  const jaExistia = (r) => /ja_existia\\*"\s*:\s*true/.test(r) && /ok\\*"\s*:\s*true/.test(r) && !/NAO diga ao lead/.test(r);
+  const ocupado = (r) => /acabou de ser ocupado/.test(r) && /ok\\*"\s*:\s*false/.test(r);
+
+  await teste('K01 Caso Alinne: CriarVisita 2x no mesmo horario -> 1 evento, 2a chamada confirma (nao "ocupado")', async () => {
+    const phone = '5500955561001';
+    const desc = 'Alinne, telefone 5500955561001, Enfermagem, periodo manha';
+    const r1 = await criar(phone, desc);
+    ok(/ok\\*"\s*:\s*true/.test(r1.result) && r1.s.eventos.length === 1, '1a chamada cria o evento', r1.result);
+    await sleep(3000);
+    // 2a chamada no mesmo teste: espera a 2a resposta (min 2) e pega o ULTIMO resultado de ferramenta
+    await enviar(payload({ phone, texto: `[[TOOL:CriarVisita ${JSON.stringify({ inicio: `${d}T10:00:00.000-03:00`, titulo: 'Visita - Alinne - Enfermagem', descricao: desc })}]]` }));
+    const s2 = await esperarResposta(r1.jid, { min: 2 });
+    const r2 = [...s2.llm].reverse().find((l) => l.toolResult !== undefined)?.toolResult;
+    ok(s2.llm.filter((l) => l.toolResult !== undefined).length === 2, 'as duas chamadas aconteceram', s2.llm.map((l) => l.respondeu));
+    ok(jaExistia(r2), '2a chamada: ok=true, ja_existia, sem "NAO diga"', r2);
+    ok(/MarcarVisita/.test(r2) && /NAO ofereca outros horarios/.test(r2), 'instrucao manda manter a visita', r2);
+    ok(s2.eventos.length === 1, 'continua 1 evento so na agenda', s2.eventos);
+  });
+  await teste('K02 Mesmo lead, telefone em outro formato ((00) 95556-1002 x 5500955561002)', async () => {
+    const phone = '5500955561002';
+    await seed({ eventos: [ev('Visita - Alinne - Enfermagem', 'Alinne - Tel: 5500955561002 - Enfermagem - manha')] });
+    const { s, result } = await criar(phone, 'Alinne, (00) 95556-1002, Enfermagem, manha');
+    ok(jaExistia(result), 'reconhecido como a mesma pessoa', result);
+    ok(s.eventos.length === 1, 'nenhum evento novo', s.eventos);
+  });
+  await teste('K03 Mesmo lead, com e sem o nono digito (00 5556-1003 x 00 95556-1003)', async () => {
+    const phone = '5500955561003';
+    await seed({ eventos: [ev('Visita - X', 'X, 00 5556-1003')] });
+    const { s, result } = await criar(phone, 'X, 00 95556-1003');
+    ok(jaExistia(result), 'reconhecido', result);
+    ok(s.eventos.length === 1, 'nenhum evento novo');
+  });
+  await teste('K04 Outro lead no mesmo horario -> continua "ocupado" (comportamento de hoje)', async () => {
+    await seed({ eventos: [ev('Visita - Maria - Radiologia', 'Maria, 5500955569999, Radiologia')] });
+    const { s, result } = await criar('5500955561004', 'Alinne, 5500955561004, Enfermagem');
+    ok(ocupado(result), 'recusado como ocupado', result);
+    ok(s.eventos.length === 1, 'nenhum evento novo');
+  });
+  await teste('K05 Evento sem telefone (bloqueio manual da equipe) -> "ocupado"', async () => {
+    await seed({ eventos: [ev('Reuniao pedagogica', 'sala 2')] });
+    const { s, result } = await criar('5500955561005', 'Alinne, 5500955561005, Enfermagem');
+    ok(ocupado(result), 'recusado como ocupado', result);
+    ok(s.eventos.length === 1, 'nenhum evento novo');
+  });
+  await teste('K06 Pedido sem telefone, evento de mesmo titulo -> "ocupado" (sem telefone a trava nao age)', async () => {
+    await seed({ eventos: [ev('Visita - Alinne - Enfermagem', 'Alinne, 5500955561006, Enfermagem')] });
+    const { s, result } = await criar('5500955561006', 'Alinne, Enfermagem, manha');
+    ok(ocupado(result), 'igual a hoje', result);
+    ok(s.eventos.length === 1, 'nenhum evento novo');
+  });
+  await teste('K07 Mesmo lead, mas o evento dele comeca em outro horario e sobrepoe (09:45) -> "ocupado"', async () => {
+    await seed({ eventos: [ev('Visita - Alinne', 'Alinne, 5500955561007', '09:45', '10:15')] });
+    const { s, result } = await criar('5500955561007', 'Alinne, 5500955561007');
+    ok(ocupado(result), 'so reconhece quando e exatamente o mesmo horario', result);
+    ok(s.eventos.length === 1, 'nenhum evento novo');
+  });
+  await teste('K08 Horario com evento de outra pessoa E o do proprio lead -> confirma o do lead', async () => {
+    await seed({ eventos: [ev('Visita - Maria', 'Maria, 5500955569998'), ev('Visita - Alinne', 'Alinne, 5500955561008')] });
+    const { s, result } = await criar('5500955561008', 'Alinne, 5500955561008');
+    ok(jaExistia(result), 'reconhecido', result);
+    ok(s.eventos.length === 2, 'nenhum evento novo');
+  });
+  await teste('K09 Evento do lead CANCELADO no mesmo horario -> cria normalmente', async () => {
+    await seed({ eventos: [ev('Visita - Alinne', 'Alinne, 5500955561009', '10:00', '10:30', { status: 'cancelled' })] });
+    const { s, result } = await criar('5500955561009', 'Alinne, 5500955561009');
+    ok(/ok\\*"\s*:\s*true/.test(result) && !/ja_existia/.test(result), 'criado (cancelado nao conta)', result);
+    ok(s.eventos.length === 2, 'evento novo criado', s.eventos);
+  });
+  await teste('K10 Numeros que nao sao telefone (data, hora, ano) nao enganam a trava', async () => {
+    await seed({ eventos: [ev('Visita - Joao', `Joao, visita ${d.split('-').reverse().join('/')} 10:00, turma 2026 2027`)] });
+    const { s, result } = await criar('5500955561010', 'Alinne, 5500955561010');
+    ok(ocupado(result), 'ocupado', result);
+    ok(s.eventos.length === 1, 'nenhum evento novo');
+  });
+  await teste('K11 Mesmo lead pedindo OUTRO horario livre -> cria (a trava nao bloqueia remarcacao)', async () => {
+    await seed({ eventos: [ev('Visita - Alinne', 'Alinne, 5500955561011')] });
+    const { s, result } = await criar('5500955561011', 'Alinne, 5500955561011', 'Visita - Alinne', '14:00');
+    ok(/ok\\*"\s*:\s*true/.test(result) && !/ja_existia/.test(result), 'criado', result);
+    ok(s.eventos.length === 2, '2 eventos (limite conhecido: remarcacao, pendencia 12)', s.eventos);
+  });
+}
+
 (async () => {
   const suite = process.argv[2] || 'fluxo';
   if (suite === 'fluxo') await suiteFluxo();
@@ -449,6 +545,7 @@ async function suiteVisita() {
     criar: [['2027-01-02T09:00:00.000-03:00', false], ['2027-01-04T08:00:00.000-03:00', true]] });
   else if (suite === 'followup') await suiteFollowup();
   else if (suite === 'visita') await suiteVisita();
+  else if (suite === 'trava') await suiteTrava();
   const fs = require('fs');
   fs.mkdirSync('/tmp/resultados-teste', { recursive: true });
   fs.writeFileSync(`/tmp/resultados-teste/${suite}.json`, JSON.stringify(resultados, null, 1));
