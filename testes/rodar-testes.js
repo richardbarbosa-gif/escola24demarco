@@ -6,6 +6,7 @@
 //   followup     relogio real: cron do follow-up (espera ate 6 min)
 //   visita       proposta 'visita registrada' (precisa da copia com o patch importada)
 //   trava        proposta 'trava no Checar Conflito' (precisa do Agenda Visitas com o patch)
+//   remarcacao   proposta 'remarcacao' (trava + cancelar a visita antiga; rode trava com REMARCACAO=1)
 const { execSync } = require('child_process');
 const N8N = 'http://localhost:5678';
 const MOCK = 'http://localhost:9000';
@@ -528,7 +529,108 @@ async function suiteTrava() {
     await seed({ eventos: [ev('Visita - Alinne', 'Alinne, 5500955561011')] });
     const { s, result } = await criar('5500955561011', 'Alinne, 5500955561011', 'Visita - Alinne', '14:00');
     ok(/ok\\*"\s*:\s*true/.test(result) && !/ja_existia/.test(result), 'criado', result);
-    ok(s.eventos.length === 2, '2 eventos (limite conhecido: remarcacao, pendencia 12)', s.eventos);
+    if (process.env.REMARCACAO) ok(s.eventos.length === 1 && s.eventos[0].start.dateTime.includes('T14:00'), 'com a remarcacao: a antiga sai, fica so a nova', s.eventos);
+    else ok(s.eventos.length === 2, '2 eventos (limite conhecido: remarcacao, pendencia 12)', s.eventos);
+  });
+}
+
+// Proposta "remarcacao": ao criar a visita nova, as outras visitas futuras da mesma pessoa saem da agenda.
+async function suiteRemarcacao() {
+  const d = diaUtil(3), d2 = diaUtil(5);
+  const ev = (dia, summary, description, hi, hf, extra = {}) =>
+    ({ summary, description, start: { dateTime: `${dia}T${hi}:00-03:00` }, end: { dateTime: `${dia}T${hf}:00-03:00` }, ...extra });
+  const criarMsg = (dia, hora, descricao, titulo = 'Visita - Graciele - Enfermagem') =>
+    `[[TOOL:CriarVisita ${JSON.stringify({ inicio: `${dia}T${hora}:00.000-03:00`, titulo, descricao })}]]`;
+  const okTrue = (r) => /ok\\*"\s*:\s*true/.test(r);
+  const ultimoResultado = (s) => [...s.llm].reverse().find((l) => l.toolResult !== undefined)?.toolResult;
+  const horas = (s) => s.eventos.map((e) => e.start.dateTime).sort();
+
+  await teste('M01 Remarcacao real: tinha visita em outro dia -> cria a nova e cancela a antiga', async () => {
+    const phone = '5500955571001', jid = phone + '@s.whatsapp.net';
+    await seed({ eventos: [ev(d, 'Visita - Graciele - Enfermagem', 'Graciele, 5500955571001, Enfermagem', '16:00', '16:30')] });
+    await enviar(payload({ phone, texto: criarMsg(d2, '11:00', 'Graciele, 5500955571001, Enfermagem') }));
+    const s = await esperarResposta(jid); const r = ultimoResultado(s);
+    ok(okTrue(r), 'ok=true', r);
+    ok(s.eventos.length === 1 && s.eventos[0].start.dateTime.startsWith(`${d2}T11:00`), 'agenda: so a visita nova', s.eventos);
+    ok(/cancelada automaticamente/.test(r) && /Nao chame DeletarEvento/.test(r) && /MarcarVisita/.test(r), 'agente avisado da troca', r);
+  });
+  await teste('M02 Caso Adrielle: 9:00, depois 9:30, depois 10:00 -> agenda termina com 1 evento (o ultimo)', async () => {
+    const phone = '5500955571002', jid = phone + '@s.whatsapp.net', desc = 'Adrielle, 5500955571002, Radiologia';
+    let n = 0;
+    for (const h of ['09:00', '09:30', '10:00']) {
+      await enviar(payload({ phone, texto: criarMsg(d, h, desc, 'Visita - Adrielle - Radiologia') }));
+      n++; await esperarResposta(jid, { min: n }); await sleep(2000);
+    }
+    const s = await estado();
+    ok(s.llm.filter((l) => l.toolResult !== undefined).length === 3, 'tres chamadas', s.llm.map((l) => l.respondeu));
+    ok(s.eventos.length === 1 && s.eventos[0].start.dateTime.startsWith(`${d}T10:00`), 'so o das 10:00 ficou', horas(s));
+  });
+  await teste('M03 Visita futura de OUTRA pessoa nao e tocada', async () => {
+    const phone = '5500955571003', jid = phone + '@s.whatsapp.net';
+    await seed({ eventos: [ev(d, 'Visita - Maria - X', 'Maria, 5500955579999', '16:00', '16:30')] });
+    await enviar(payload({ phone, texto: criarMsg(d2, '11:00', 'Graciele, 5500955571003') }));
+    const s = await esperarResposta(jid);
+    ok(okTrue(ultimoResultado(s)) && s.eventos.length === 2, 'as duas ficam', horas(s));
+    ok(!/cancelada automaticamente/.test(ultimoResultado(s)), 'nada cancelado');
+  });
+  await teste('M04 Evento da mesma pessoa que NAO e visita (ex.: matricula) nao e tocado', async () => {
+    const phone = '5500955571004', jid = phone + '@s.whatsapp.net';
+    await seed({ eventos: [ev(d, 'Matricula - Graciele', 'Graciele, 5500955571004', '16:00', '16:30')] });
+    await enviar(payload({ phone, texto: criarMsg(d2, '11:00', 'Graciele, 5500955571004') }));
+    const s = await esperarResposta(jid);
+    ok(s.eventos.length === 2, 'os dois ficam', horas(s));
+  });
+  await teste('M05 Pedido sem telefone: cria e nao cancela nada (comportamento de hoje)', async () => {
+    const phone = '5500955571005', jid = phone + '@s.whatsapp.net';
+    await seed({ eventos: [ev(d, 'Visita - Graciele - Enfermagem', 'Graciele, 5500955571005', '16:00', '16:30')] });
+    await enviar(payload({ phone, texto: criarMsg(d2, '11:00', 'Graciele, Enfermagem') }));
+    const s = await esperarResposta(jid);
+    ok(okTrue(ultimoResultado(s)) && s.eventos.length === 2, 'cria e mantem a antiga', horas(s));
+  });
+  await teste('M06 Horario novo ocupado por outra pessoa: nao cria e NAO cancela a antiga', async () => {
+    const phone = '5500955571006', jid = phone + '@s.whatsapp.net';
+    await seed({ eventos: [ev(d, 'Visita - Graciele', 'Graciele, 5500955571006', '16:00', '16:30'),
+                           ev(d2, 'Visita - Maria', 'Maria, 5500955579998', '11:00', '11:30')] });
+    await enviar(payload({ phone, texto: criarMsg(d2, '11:00', 'Graciele, 5500955571006') }));
+    const s = await esperarResposta(jid);
+    ok(/acabou de ser ocupado/.test(ultimoResultado(s)), 'ocupado', ultimoResultado(s));
+    ok(s.eventos.length === 2, 'a visita antiga da pessoa continua', horas(s));
+  });
+  await teste('M07 Mesma pessoa, mesmo horario (trava): nao cria e nao cancela', async () => {
+    const phone = '5500955571007', jid = phone + '@s.whatsapp.net';
+    await seed({ eventos: [ev(d2, 'Visita - Graciele', 'Graciele, 5500955571007', '11:00', '11:30')] });
+    await enviar(payload({ phone, texto: criarMsg(d2, '11:00', 'Graciele, 5500955571007') }));
+    const s = await esperarResposta(jid);
+    ok(/ja_existia/.test(ultimoResultado(s)) && s.eventos.length === 1, 'ja existia, 1 evento', ultimoResultado(s));
+  });
+  await teste('M08 Falha ao apagar a antiga: a nova fica, a resposta e ok e o agente recebe o ID para apagar', async () => {
+    const phone = '5500955571008', jid = phone + '@s.whatsapp.net';
+    await seed({ eventos: [ev(d, 'Visita - Graciele', 'Graciele, 5500955571008', '16:00', '16:30', { naoApagar: true })] });
+    await enviar(payload({ phone, texto: criarMsg(d2, '11:00', 'Graciele, 5500955571008') }));
+    const s = await esperarResposta(jid); const r = ultimoResultado(s);
+    ok(okTrue(r) && s.eventos.length === 2, 'nova criada, antiga ficou (falha simulada)', horas(s));
+    ok(/DeletarEvento com Event_ID = ev1/.test(r) && !/cancelada automaticamente/.test(r), 'agente recebe o ID da antiga', r);
+  });
+  await teste('M09 Duas visitas antigas da mesma pessoa: as duas saem', async () => {
+    const phone = '5500955571009', jid = phone + '@s.whatsapp.net';
+    await seed({ eventos: [ev(d, 'Visita - G', 'G, 5500955571009', '09:00', '09:30'), ev(d, 'Visita - G', 'G, (00) 95557-1009', '16:00', '16:30')] });
+    await enviar(payload({ phone, texto: criarMsg(d2, '11:00', 'G, 5500955571009') }));
+    const s = await esperarResposta(jid);
+    ok(s.eventos.length === 1 && s.eventos[0].start.dateTime.startsWith(`${d2}T11:00`), 'so a nova', horas(s));
+  });
+  await teste('M10 Visita antiga CANCELADA no Google nao entra na conta', async () => {
+    const phone = '5500955571010', jid = phone + '@s.whatsapp.net';
+    await seed({ eventos: [ev(d, 'Visita - G', 'G, 5500955571010', '16:00', '16:30', { status: 'cancelled' })] });
+    await enviar(payload({ phone, texto: criarMsg(d2, '11:00', 'G, 5500955571010') }));
+    const s = await esperarResposta(jid); const r = ultimoResultado(s);
+    ok(okTrue(r) && !/cancelada automaticamente/.test(r) && !/DeletarEvento/.test(r), 'cria sem mexer em nada', r);
+  });
+  await teste('M11 Visita nova sem nenhuma antiga: resposta igual a de hoje', async () => {
+    const phone = '5500955571011', jid = phone + '@s.whatsapp.net';
+    await enviar(payload({ phone, texto: criarMsg(d2, '11:00', 'G, 5500955571011') }));
+    const s = await esperarResposta(jid); const r = ultimoResultado(s);
+    ok(okTrue(r) && s.eventos.length === 1, 'criada', r);
+    ok(/Visita criada com sucesso\. Agora chame MarcarVisita passando data_visita = [^.]+\.\d+-03:00\. Depois envie o resumo/.test(r.replace(/\\/g, '')), 'mesma instrucao de antes', r);
   });
 }
 
@@ -546,6 +648,7 @@ async function suiteTrava() {
   else if (suite === 'followup') await suiteFollowup();
   else if (suite === 'visita') await suiteVisita();
   else if (suite === 'trava') await suiteTrava();
+  else if (suite === 'remarcacao') await suiteRemarcacao();
   const fs = require('fs');
   fs.mkdirSync('/tmp/resultados-teste', { recursive: true });
   fs.writeFileSync(`/tmp/resultados-teste/${suite}.json`, JSON.stringify(resultados, null, 1));

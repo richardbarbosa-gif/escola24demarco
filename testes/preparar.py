@@ -1,6 +1,7 @@
 """Gera as copias de TESTE dos workflows e as credenciais falsas.
 
-Uso: python3 -I testes/preparar.py <saida>
+Uso: python3 -I testes/preparar.py <saida> [pasta-dos-workflows]
+(sem a pasta, usa n8n/workflows; com ela, testa uma proposta antes de aplicar)
 
 Adapta so o que e infraestrutura (nada de logica):
   - placeholders REDACTED-* -> paths de teste locais
@@ -16,7 +17,7 @@ Credenciais: mesmos IDs do export, apontando para o mock em localhost:9000.
 import json, os, sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-SRC = os.path.join(REPO, 'n8n', 'workflows')
+SRC = sys.argv[2] if len(sys.argv) > 2 else os.path.join(REPO, 'n8n', 'workflows')
 OUT = sys.argv[1]
 MOCK = 'http://localhost:9000'
 
@@ -35,7 +36,7 @@ def http_node(base, method, url, query=None, body=None):
         p['sendBody'] = True
         p['specifyBody'] = 'json'
         p['jsonBody'] = body
-    n = {k: v for k, v in base.items() if k in ('id', 'name', 'position', 'alwaysOutputData')}
+    n = {k: v for k, v in base.items() if k in ('id', 'name', 'position', 'alwaysOutputData', 'onError')}
     n.update({'type': 'n8n-nodes-base.httpRequest', 'typeVersion': 4.2, 'parameters': p})
     return n
 
@@ -56,12 +57,12 @@ for f in sorted(os.listdir(SRC)):
         if nm == 'Avisar Humano':
             n['parameters']['remoteJid'] = NUM_EQUIPE + '@s.whatsapp.net'
         if n['type'] == 'n8n-nodes-base.googleCalendar':
-            if nm == 'Buscar Ocupados':
+            if nm in ('Buscar Ocupados', 'Buscar Conflito'):
+                # mesma janela (timeMin/timeMax) que o no real usa
                 n = http_node(n, 'GET', MOCK + '/gcal/events',
-                              {'timeMin': '={{ $json.timeMin }}', 'timeMax': '={{ $json.timeMax }}'})
-            elif nm == 'Buscar Conflito':
-                n = http_node(n, 'GET', MOCK + '/gcal/events',
-                              {'timeMin': '={{ $json.inicio }}', 'timeMax': '={{ $json.fim }}'})
+                              {'timeMin': n['parameters']['timeMin'], 'timeMax': n['parameters']['timeMax']})
+            elif nm == 'Apagar Antiga':
+                n = http_node(n, 'DELETE', '=' + MOCK + '/gcal/events/{{ $json.id }}')
             elif nm == 'Criar Evento':
                 v = "$('Validar Visita').first().json"
                 n = http_node(n, 'POST', MOCK + '/gcal/events', body=(

@@ -34,6 +34,7 @@ node testes/rodar-testes.js fluxo                       # 24 cenários
 node testes/rodar-testes.js followup                    # espera o cron (até 6 min)
 node testes/rodar-testes.js visita                      # proposta "visita registrada" (prompt)
 node testes/rodar-testes.js trava                       # proposta "trava no Checar Conflito"
+node testes/rodar-testes.js remarcacao                  # proposta "remarcacao" (REMARCACAO=1 na suíte trava)
 testes/iniciar-n8n.sh "2026-12-23 10:00:00"             # relógio simulado
 node testes/rodar-testes.js recesso-23
 testes/iniciar-n8n.sh "2026-12-30 18:00:00"

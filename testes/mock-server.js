@@ -203,6 +203,7 @@ function gcal(req, res, url, body) {
   }
   if (req.method === 'DELETE') {
     const id = decodeURIComponent(url.pathname.split('/').pop());
+    if (state.eventos.some((e) => e.id === id && e.naoApagar)) return json(res, 500, { error: { code: 500, message: 'falha simulada' } });
     const antes = state.eventos.length;
     state.eventos = state.eventos.filter((e) => e.id !== id);
     return antes === state.eventos.length ? json(res, 404, { error: { code: 404, message: 'Not Found' } }) : (res.writeHead(204), res.end());

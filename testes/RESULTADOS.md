@@ -73,3 +73,14 @@ O ambiente local foi recriado do zero a partir do repositório (`preparar.py`), 
 | `recesso-23` (relógio simulado) | **6/6**. A busca falhou na primeira rodada, logo depois do n8n subir, e passou ao repetir. Ela não passa pelos nós alterados. |
 
 Achado do próprio teste: o K01 falhou na primeira rodada por um erro **do script de teste**, não da trava. A segunda chamada no mesmo teste não esperava a segunda resposta e "vazava" para o teste seguinte. Corrigido em `rodar-testes.js`. Pelas execuções no n8n, a trava já respondia certo nessa rodada.
+
+## 19/12/2026: proposta "remarcação" (`n8n/mudancas/2026-12-remarcacao.md`, inclui a trava)
+
+Cópia de teste gerada da proposta com `preparar.py <saida> <pasta>`. O *Apagar Antiga* vira DELETE no mock. O mock simula falha de exclusão (`naoApagar`).
+
+| Suíte | Resultado |
+|---|---|
+| `remarcacao` (M01–M11) | **11/11** |
+| `trava` com `REMARCACAO=1` | **11/11** (no K11, a visita antiga agora sai, como esperado) |
+| `fluxo` | **23/24**, idêntico à linha de base (só o T13 `reset123`) |
+| `recesso-23` / `recesso-30` | **6/6** / **3/3** |
